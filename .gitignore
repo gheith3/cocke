@@ -1,0 +1,27 @@
+# Root repo .gitignore
+
+# Dependencies (recursive)
+**/node_modules/
+**/vendor/
+
+# Environment files
+**/.env
+**/.env.local
+**/.env.production
+
+# Build artifacts
+**/public/build/
+**/public/hot
+
+# Logs and caches
+**/*.log
+**/.phpunit.result.cache
+**/.phpunit.cache
+**/.php-cs-fixer.cache
+
+# IDE/editor configs
+.vscode/
+.idea/
+.fleet/
+
+

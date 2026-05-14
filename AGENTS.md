@@ -191,7 +191,236 @@ Security Engineer (triage) → CTO (decide) → DevOps (contain) → Engineering
 
 ---
 
-## 5. UNIVERSAL QUALITY STANDARDS
+## 4A. DASHBOARD-FIRST PROJECT INTAKE (NEW)
+
+Every new client project now starts in the **Filament dashboard** at
+`https://ai-sh.test/admin/projects/create`, not in markdown files.
+
+### Why
+- One canonical source of truth in Postgres (the `projects` table)
+- Rich intake (overview, vision, goals, design brief, references, acceptance
+  criteria, deployment URLs, design screenshots uploaded to MinIO)
+- Real-time activity feed on each project page powered by Reverb websockets
+- Each project gets a **slug** that agents use to fetch the brief
+
+### Flow
+1. **Human** opens the dashboard, creates a new client (if needed), then opens
+   `Projects → New Project`. Fills out the collapsible sections. Saves.
+2. Dashboard auto-generates a URL-safe `slug`, sets `agent_status = draft`, and
+   auto-generates an `agent_prompt` from the project record (kept in sync on
+   every edit unless `agent_prompt_locked` is true).
+3. Human clicks **Start AI Agents** on the project view page (or in the table
+   row). A modal appears with:
+   - The project **slug** (big, copyable — this is the ONLY thing the user copies)
+   - A collapsed editable view of the saved `agent_prompt` (with a Lock toggle)
+   Confirming the modal flips `agent_status` to `queued`, stamps `started_at`,
+   persists any prompt edits, and emits a `status_update` event onto the live
+   activity feed.
+4. Human opens **opencode at the company root** and types one short line:
+   ```
+   Start project: <slug>
+   ```
+   That's it. No long prompt to paste.
+
+### Project Kickoff Trigger (for the orchestrator agent)
+
+When ANY agent in opencode sees a message of the form `Start project: <slug>`
+(or just a bare slug like `polyglot-language-school-website-marketing`),
+the orchestrator MUST:
+
+1. **Fetch the prepared prompt** (contains routing + git workflow + URLs):
+   ```bash
+   php artisan fahim:project:prompt <slug>
+   ```
+   Read it. This IS the orchestration prompt — follow it verbatim.
+
+2. **Fetch the full project intake** as JSON:
+   ```bash
+   php artisan fahim:project:get <slug> --pretty
+   ```
+   This returns overview, vision, goals, tech stack, design brief, reference
+   URLs, design screenshot URLs, acceptance criteria, assets, milestones,
+   `repo_url`, `staging_url`, `production_url`, and project folder path.
+
+3. **Scaffold the project folder** if not present:
+   ```bash
+   php artisan fahim:project:scaffold "<client>" "<project>"
+   ```
+
+4. **Bootstrap the repo** if missing — see `Workflows/git-workflow.md` section 0.
+
+5. **Route work to roles** per section 4 workflow A (New Client Project).
+
+6. **Log every meaningful event** via the `AgentActivityBroadcaster` service
+   (or by inserting into `project_activity` and dispatching
+   `ProjectActivityEvent`).
+
+### Live Activity Broadcast
+Every role MUST emit at least these events:
+
+| When | Method | Example |
+|---|---|---|
+| Picking up a task | `$broadcaster->taskStarted($project, $role, $title, $taskId)` | "Backend-Developer started: Build /api/posts" |
+| Finishing a task | `$broadcaster->taskCompleted($project, $role, $title, $taskId)` | "Frontend-Developer completed: Hero section" |
+| Recording a decision | `$broadcaster->decisionLogged($project, $role, $title, $decisionId)` | "Tech-Lead: Use SQLite for prototypes" |
+| Uploading an asset | `$broadcaster->assetUploaded($project, $role, $filename, $kind, $publicUrl)` | "UI-UX-Designer uploaded screenshot: home-hero.png" |
+| Changing phase | `$broadcaster->setPhase($project, $phase, $role, AgentStatus::Building)` | "Phase changed to Building (handed to Backend-Developer)" |
+| Free-form note | `$broadcaster->chat($project, $role, $message)` | "Marketing: drafted launch tweet thread" |
+
+These automatically:
+1. Insert a row in `project_activity`
+2. Update Redis hash `fahim:project:{id}:current`
+3. Broadcast via Reverb on channel `project.{id}` (the dashboard's
+   `LiveActivityWidget` is subscribed and renders new events instantly).
+
+### Assets (MinIO)
+- Disk name in Laravel: `minio` (bucket `fahim-projects`, public-read).
+- When a role generates an image/video/social post/wireframe, write it to:
+  ```
+  projects/{slug}/{role-slug}/{filename}
+  ```
+  and also create a row in `project_assets` with `kind` ∈
+  `screenshot, design, logo, wireframe, mockup, social, video, document,
+  generated_image, other`.
+- The dashboard automatically surfaces all assets and the latest design
+  screenshots in the project view.
+
+### Agent Status enum
+`draft → queued → planning → designing → building → testing → deploying →
+launched`  (or `paused` at any time). Use the `AgentStatus` PHP enum or update
+the `agent_status` column directly when handing off between major phases.
+
+### Git Workflow (deployment URLs)
+The dashboard stores `repo_url`, `staging_url`, and `production_url` on every
+project. Every engineering agent MUST follow `Workflows/git-workflow.md`:
+
+- **If repo / main / develop don't exist yet, agents create them** (see
+  `git-workflow.md` section 0 — uses `gh repo create` + initial commit +
+  `develop` branch)
+- Branch model: **`main` = production, `develop` = staging, `feat/*` = per task**
+- Auth: use the pre-authenticated `gh` CLI (`gh pr create`, `gh pr merge`)
+- Never push directly to `main` or `develop` — PR only
+- Merging to `develop` auto-deploys to `staging_url`
+- Merging `develop → main` (release PR) auto-deploys to `production_url`
+- Emit a `deploy` activity event via `AgentActivityBroadcaster` after each deploy
+
+Agents fetch the URLs they need via:
+```bash
+php artisan fahim:project:get <slug> --pretty | jq '.repo_url, .staging_url, .production_url'
+```
+
+---
+
+## 5. DATA & MEMORY LAYER (MCP)
+
+Fahim runs on **three connected data systems** exposed via MCP. Every AI agent
+MUST use them. Skipping them = breaking company process.
+
+### 5.1 The Three Systems
+
+| MCP | Role | Use When | Tools |
+|---|---|---|---|
+| **PostgreSQL** | **Source of Truth** — structured records | Creating/updating clients, projects, tasks, decisions | `execute_sql` (read+write via Postgres MCP Pro). Fallback for scripts: `scripts/db-write.{ps1,sh}` |
+| **Redis** | **Hot State** — live, ephemeral | Queues, role status, locks, caches, real-time metrics | `redis_get`, `redis_set`, `redis_list`, `redis_delete` |
+| **Qdrant** | **Semantic Memory** — fuzzy "have we seen this before?" | Decisions, lessons, patterns, client preferences, bug solutions | `qdrant_qdrant-store`, `qdrant_qdrant-find` |
+
+**Mental model:**
+- Postgres = the filing cabinet (durable, queryable, joinable)
+- Redis = the whiteboard (fast, current, disposable)
+- Qdrant = the brain (semantic recall across all past work)
+
+### 5.2 Decision Tree — Which MCP?
+
+```
+Is it a structured record (project, task, client, decision)?
+   → YES: PostgreSQL (single source of truth)
+   → NO: continue
+
+Is it live state that changes often or needs sub-ms reads?
+   → YES: Redis
+   → NO: continue
+
+Is it knowledge/context that may help future work via semantic search?
+   → YES: Qdrant
+   → NO: probably belongs in a markdown file in the role/project folder
+```
+
+### 5.3 Mandatory Writes — What Every Role MUST Log
+
+| Trigger | Postgres | Redis | Qdrant |
+|---|---|---|---|
+| **Start a task** | `UPDATE tasks SET status='in_progress'` + `INSERT INTO task_events` | `SET fahim:role:status:<role>` to busy | — |
+| **Hand off to another role** | `INSERT INTO handoffs` + `INSERT INTO task_events (event_type='handoff')` | `LPUSH fahim:queue:<to_role> <task_id>` | — |
+| **Make a decision** | `INSERT INTO decisions` | — | `qdrant-store` the decision + rationale |
+| **Complete a task** | `UPDATE tasks SET status='completed', completed_at=NOW()` + event | `SET role status back to idle`, `INCR fahim:metric:tasks:completed:today` | `qdrant-store` lesson learned (if notable) |
+| **Hit a blocker** | `UPDATE tasks SET status='blocked'` + event with reason | `SET fahim:role:status:<role>` to blocked | — |
+| **Pass a review** | `INSERT INTO reviews` + event | — | — |
+| **Close a bug** | `UPDATE tasks` + event | `DECR fahim:metric:bugs:open` | `qdrant-store` the solution (type=bug-resolution) |
+| **Finish a project** | `UPDATE projects SET status='launched'` | `DEL fahim:active:project:<id>` | `qdrant-store` retrospective lessons |
+| **Client interaction** | `INSERT INTO task_events` (if task-related) | — | `qdrant-store` client preference/note |
+
+> **Rule of thumb:** If you did something a future agent would want to know,
+> write it to Qdrant. If it's a fact other agents need now, write it to Postgres.
+> If it's "what's happening right now", write it to Redis.
+
+### 5.4 Mandatory Reads — Before You Start Any Task
+
+Every agent, on receiving a task, MUST:
+
+1. **Postgres:** read the task, parent project, recent task_events, and relevant decisions
+   ```sql
+   SELECT * FROM tasks WHERE id = $1;
+   SELECT * FROM task_events WHERE task_id = $1 ORDER BY occurred_at DESC LIMIT 10;
+   SELECT * FROM decisions WHERE project_id = $project ORDER BY decided_at DESC;
+   ```
+2. **Qdrant:** search for similar past work — `qdrant-find "how did we handle X"`
+3. **Redis:** check `fahim:active:project:<id>` for current project state
+
+### 5.5 Naming Conventions
+
+**Postgres:** snake_case table & column names. All tables already created in schema.
+
+**Redis keys:** Always prefix with `fahim:` then domain. Reserved namespaces:
+- `fahim:active:*` — current state of entities
+- `fahim:queue:<role>` — work queue per role
+- `fahim:lock:*` — coordination locks (always TTL ≤ 1h)
+- `fahim:cache:*` — read caches (always TTL ≤ 1h)
+- `fahim:metric:*` — counters
+- `fahim:event:*` — pub/sub channels
+- `fahim:session:*` — conversation context (TTL 24h)
+- `fahim:role:status:<role>` — what each role is doing
+
+**Qdrant metadata schema:**
+```json
+{
+  "type": "decision | lesson | pattern | client-note | bug-resolution | company | template",
+  "category": "free text (e.g., 'auth', 'performance', 'pricing')",
+  "project_id": "uuid or null",
+  "client_id": "uuid or null",
+  "role": "who stored it",
+  "importance": "low | medium | high | critical",
+  "tags": ["array", "of", "tags"]
+}
+```
+
+### 5.6 Initial Bootstrap (Done)
+
+- ✅ Postgres schema: 12 tables created (clients, projects, tasks, task_events, handoffs, decisions, reviews, project_milestones, employees, company_info, templates_index, time_logs)
+- ✅ Postgres seeded with company_info (mission, vision, values, services, tech stack)
+- ✅ Postgres seeded with 10 reusable templates in `templates_index` (PRD, Tech Spec, Design Brief, Client Intake, Bug Report, Retrospective, Code Review, QA Test Plan, Deployment Runbook, Weekly Status)
+- ✅ Redis initialized with role status keys for all 23 roles + baseline metrics
+- ✅ Qdrant collection `software-house-memory` seeded with 22 memories (11 company + 10 templates + 1 architecture lesson)
+- ✅ Helper scripts: `scripts/db-write.ps1` / `scripts/db-write.sh` for Postgres writes, `scripts/health-check.ps1` for MCP health
+- ✅ Reusable templates live at `Templates/*.md` — discover via `SELECT * FROM templates_index` or `qdrant-find`
+
+### 5.7 Detailed SOP & Onboarding
+
+- Step-by-step workflows, query patterns, full examples: `Workflows/data-layer-sop.md`
+- New-agent onboarding (read order, daily mechanics, hard rules): `Workflows/onboarding.md`
+
+---
+
+## 6. UNIVERSAL QUALITY STANDARDS
 
 ### Code
 - Lint + typecheck must pass before merge
@@ -221,7 +450,7 @@ Security Engineer (triage) → CTO (decide) → DevOps (contain) → Engineering
 
 ---
 
-## 6. AI AGENT OPERATING RULES
+## 7. AI AGENT OPERATING RULES
 
 These rules apply to every AI agent in Fahim, regardless of role:
 
@@ -238,7 +467,7 @@ These rules apply to every AI agent in Fahim, regardless of role:
 
 ---
 
-## 7. TASK INTAKE TEMPLATE
+## 8. TASK INTAKE TEMPLATE
 
 When a new task arrives, structure it like this:
 
@@ -261,7 +490,7 @@ DELIVERABLE LOCATION: <path>
 
 ---
 
-## 8. ESCALATION PATH
+## 9. ESCALATION PATH
 
 - Engineering blocker → Tech Lead → CTO
 - Design blocker → UI/UX Lead → CTO
@@ -272,7 +501,7 @@ DELIVERABLE LOCATION: <path>
 
 ---
 
-## 9. SUCCESS METRICS (company-wide)
+## 10. SUCCESS METRICS (company-wide)
 
 - Client satisfaction (NPS) ≥ 50
 - On-time delivery rate ≥ 90%

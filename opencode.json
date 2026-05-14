@@ -1,0 +1,49 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "postgres": {
+      "type": "local",
+      "command": [
+        "uvx",
+        "--from",
+        "postgres-mcp",
+        "postgres-mcp",
+        "--access-mode",
+        "unrestricted"
+      ],
+      "enabled": true,
+      "timeout": 30000,
+      "environment": {
+        "DATABASE_URI": "postgresql://software_house_user:software_house_secret@localhost:5811/software_house"
+      }
+    },
+    "memory": {
+      "type": "local",
+      "command": ["npx", "-y", "@modelcontextprotocol/server-memory"],
+      "enabled": true,
+      "timeout": 30000
+    },
+    "redis": {
+      "type": "local",
+      "command": [
+        "npx",
+        "-y",
+        "@modelcontextprotocol/server-redis",
+        "redis://localhost:5814"
+      ],
+      "enabled": true,
+      "timeout": 30000
+    },
+    "qdrant": {
+      "type": "local",
+      "command": ["uvx", "mcp-server-qdrant"],
+      "enabled": true,
+      "timeout": 60000,
+      "environment": {
+        "QDRANT_URL": "http://127.0.0.1:5812",
+        "COLLECTION_NAME": "software-house-memory",
+        "EMBEDDING_MODEL": "sentence-transformers/all-MiniLM-L6-v2"
+      }
+    }
+  }
+}
