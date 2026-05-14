@@ -19,16 +19,14 @@
     },
     "memory": {
       "type": "local",
-      "command": ["npx", "-y", "@modelcontextprotocol/server-memory"],
+      "command": ["mcp-server-memory"],
       "enabled": true,
       "timeout": 30000
     },
     "redis": {
       "type": "local",
       "command": [
-        "npx",
-        "-y",
-        "@modelcontextprotocol/server-redis",
+        "mcp-server-redis",
         "redis://localhost:5814"
       ],
       "enabled": true,
@@ -44,6 +42,17 @@
         "COLLECTION_NAME": "software-house-memory",
         "EMBEDDING_MODEL": "sentence-transformers/all-MiniLM-L6-v2"
       }
+    },
+    "fahim": {
+      "type": "local",
+      "command": [
+        "php",
+        "dashboard/artisan",
+        "mcp:start",
+        "fahim"
+      ],
+      "enabled": true,
+      "timeout": 30000
     }
   }
 }

@@ -226,52 +226,67 @@ Every new client project now starts in the **Filament dashboard** at
 
 When ANY agent in opencode sees a message of the form `Start project: <slug>`
 (or just a bare slug like `polyglot-language-school-website-marketing`),
-the orchestrator MUST:
+the orchestrator MUST use the **`fahim` MCP server** (registered in
+`opencode.json`, started via `php dashboard/artisan mcp:start fahim`):
 
 1. **Fetch the prepared prompt** (contains routing + git workflow + URLs):
-   ```bash
-   php artisan fahim:project:prompt <slug>
-   ```
+   - MCP tool: `fahim.get-project-prompt-tool` with `{ "id_or_slug": "<slug>" }`
+   - Fallback: `php dashboard/artisan fahim:project:prompt <slug>`
+
    Read it. This IS the orchestration prompt — follow it verbatim.
 
 2. **Fetch the full project intake** as JSON:
-   ```bash
-   php artisan fahim:project:get <slug> --pretty
-   ```
+   - MCP tool: `fahim.get-project-tool` with `{ "id_or_slug": "<slug>" }`
+   - Fallback: `php dashboard/artisan fahim:project:get <slug> --pretty`
+
    This returns overview, vision, goals, tech stack, design brief, reference
    URLs, design screenshot URLs, acceptance criteria, assets, milestones,
    `repo_url`, `staging_url`, `production_url`, and project folder path.
 
 3. **Scaffold the project folder** if not present:
    ```bash
-   php artisan fahim:project:scaffold "<client>" "<project>"
+   php dashboard/artisan fahim:project:scaffold "<client>" "<project>"
    ```
 
 4. **Bootstrap the repo** if missing — see `Workflows/git-workflow.md` section 0.
 
 5. **Route work to roles** per section 4 workflow A (New Client Project).
 
-6. **Log every meaningful event** via the `AgentActivityBroadcaster` service
-   (or by inserting into `project_activity` and dispatching
-   `ProjectActivityEvent`).
+6. **Log every meaningful event** via the `fahim.emit-activity-tool` MCP
+   tool (or, from PHP, the `AgentActivityBroadcaster` service).
+
+### Available Fahim MCP Tools
+
+| Tool name | Purpose |
+|---|---|
+| `list-projects-tool` | Discover projects, filter by `agent_status` or client. |
+| `get-project-tool` | Full intake JSON for a project (overview, goals, URLs, assets). |
+| `get-project-prompt-tool` | The stored orchestration prompt (pass `regenerate:true` to rebuild). |
+| `list-tasks-tool` | List tasks for a project (filter by status / owner_role / priority). |
+| `update-task-status-tool` | Update task status / owner / actual_hours — `TaskObserver` auto-writes events. |
+| `set-project-phase-tool` | Advance current_phase + current_role + agent_status; emits phase_change. |
+| `emit-activity-tool` | Insert + broadcast a project_activity row (live dashboard feed). |
 
 ### Live Activity Broadcast
-Every role MUST emit at least these events:
+Every role MUST emit at least these events via `fahim.emit-activity-tool`
+(`event_type` in the table below). From PHP code, use the equivalent
+`AgentActivityBroadcaster` methods.
 
-| When | Method | Example |
-|---|---|---|
-| Picking up a task | `$broadcaster->taskStarted($project, $role, $title, $taskId)` | "Backend-Developer started: Build /api/posts" |
-| Finishing a task | `$broadcaster->taskCompleted($project, $role, $title, $taskId)` | "Frontend-Developer completed: Hero section" |
-| Recording a decision | `$broadcaster->decisionLogged($project, $role, $title, $decisionId)` | "Tech-Lead: Use SQLite for prototypes" |
-| Uploading an asset | `$broadcaster->assetUploaded($project, $role, $filename, $kind, $publicUrl)` | "UI-UX-Designer uploaded screenshot: home-hero.png" |
-| Changing phase | `$broadcaster->setPhase($project, $phase, $role, AgentStatus::Building)` | "Phase changed to Building (handed to Backend-Developer)" |
-| Free-form note | `$broadcaster->chat($project, $role, $message)` | "Marketing: drafted launch tweet thread" |
+| When | MCP `event_type` | `AgentActivityBroadcaster` method | Example message |
+|---|---|---|---|
+| Picking up a task | `task_started` | `taskStarted($project, $role, $title, $taskId)` | "Backend-Developer started: Build /api/posts" |
+| Finishing a task | `task_completed` | `taskCompleted($project, $role, $title, $taskId)` | "Frontend-Developer completed: Hero section" |
+| Recording a decision | `decision_logged` | `decisionLogged($project, $role, $title, $decisionId)` | "Tech-Lead: Use SQLite for prototypes" |
+| Uploading an asset | `asset_uploaded` | `assetUploaded($project, $role, $filename, $kind, $publicUrl)` | "UI-UX-Designer uploaded screenshot: home-hero.png" |
+| Changing phase | `phase_change` (prefer `set-project-phase-tool`) | `setPhase($project, $phase, $role, AgentStatus::Building)` | "Phase changed to Building (handed to Backend-Developer)" |
+| Shipping a build | `deploy` | n/a (call MCP tool) | "DevOps: deployed develop → staging.langs-school.com" |
+| Free-form note | `chat` | `chat($project, $role, $message)` | "Marketing: drafted launch tweet thread" |
 
 These automatically:
 1. Insert a row in `project_activity`
 2. Update Redis hash `fahim:project:{id}:current`
 3. Broadcast via Reverb on channel `project.{id}` (the dashboard's
-   `LiveActivityWidget` is subscribed and renders new events instantly).
+   `LiveActivityPage` is subscribed and renders new events instantly).
 
 ### Assets (MinIO)
 - Disk name in Laravel: `minio` (bucket `fahim-projects`, public-read).
