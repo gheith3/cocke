@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
@@ -224,6 +225,21 @@ PROMPT;
     public function assets(): HasMany
     {
         return $this->hasMany(ProjectAsset::class);
+    }
+
+    public function worktrees(): HasMany
+    {
+        return $this->hasMany(ProjectWorktree::class);
+    }
+
+    public function handoffs(): HasManyThrough
+    {
+        return $this->hasManyThrough(Handoff::class, Task::class);
+    }
+
+    public function reviews(): HasManyThrough
+    {
+        return $this->hasManyThrough(Review::class, Task::class);
     }
 
     public function activity(): HasMany

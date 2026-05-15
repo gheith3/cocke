@@ -333,6 +333,9 @@ The orchestrator MUST:
 | `list-assets-tool` | List MinIO assets for a project (filter by kind or role). |
 | `get-asset-url-tool` | Resolve public URL for an asset by `asset_id` or `minio_key`. |
 | `delete-asset-tool` | Remove an asset from MinIO and the `project_assets` table by `asset_id` or `minio_key`. |
+| `create-worktree-tool` | `git worktree add` for a branch under `Projects/<slug>/worktrees/<role-slug>/<branch>`. Creates branch from base_branch (default develop) if missing. Tracked in `project_worktrees`. |
+| `list-worktrees-tool` | List active worktrees for a project (refreshes HEAD SHA + dirty state from disk by default). |
+| `remove-worktree-tool` | `git worktree remove` + prune + soft-delete row. Refuses if dirty unless `force=true`. Optionally deletes local branch (remote untouched). |
 
 > **Workflow rule:** every task lifecycle MUST be `create-task-tool` →
 > `update-task-status-tool` (in_progress) → `complete-task-tool`. Never silently

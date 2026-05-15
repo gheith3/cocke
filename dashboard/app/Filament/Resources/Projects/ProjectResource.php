@@ -51,12 +51,14 @@ class ProjectResource extends Resource
     {
         return [
             RelationPages\ProjectOverviewPage::class,
-            RelationPages\LiveActivityPage::class,
             RelationManagers\DocumentsRelationManager::class,
             RelationManagers\UpdatesRelationManager::class,
             RelationManagers\TasksRelationManager::class,
             RelationManagers\MilestonesRelationManager::class,
             RelationManagers\DecisionsRelationManager::class,
+            RelationManagers\HandoffsRelationManager::class,
+            RelationManagers\ReviewsRelationManager::class,
+            RelationManagers\TimeLogsRelationManager::class,
             RelationPages\TaskTimelinePage::class,
         ];
     }

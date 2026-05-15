@@ -1,20 +1,18 @@
-<div class="space-y-6 p-2">
+<div class="space-y-6 p-2" wire:poll.15s="$refresh">
 
-    {{-- Top KPI strip --}}
-    <div class="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-7">
+    {{-- ── Section 1: Top KPI strip ───────────────────────────────────────── --}}
+    <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
         @php
-            $cards = [
-                ['Total Tasks',      $stats['total_tasks'],     'gray',    'heroicon-o-rectangle-stack'],
-                ['Open',             $stats['open_tasks'],      'info',    'heroicon-o-play'],
-                ['Completed',        $stats['completed_tasks'], 'success', 'heroicon-o-check-circle'],
-                ['Blocked',          $stats['blocked_tasks'],   'danger',  'heroicon-o-no-symbol'],
-                ['Bugs',             $stats['bugs'],            'warning', 'heroicon-o-bug-ant'],
-                ['Est. Hours',       number_format($stats['estimated_hours'], 1), 'gray', 'heroicon-o-clock'],
-                ['Actual Hours',     number_format($stats['actual_hours'], 1),    'gray', 'heroicon-o-clock'],
+            $kpis = [
+                ['Total Tasks',      $taskStats['total'],                                              'gray',    'heroicon-o-rectangle-stack'],
+                ['Open',             $taskStats['open'],                                               'info',    'heroicon-o-play'],
+                ['Completed',        $taskStats['completed'],                                          'success', 'heroicon-o-check-circle'],
+                ['Blocked',          $taskStats['blocked'],                                            'danger',  'heroicon-o-no-symbol'],
+                ['Pending Updates',  $pendingUpdates,                                                  'warning', 'heroicon-o-chat-bubble-left-right'],
+                ['Activity Events',  $activityStats['total'],                                          'primary', 'heroicon-o-bolt'],
             ];
         @endphp
-
-        @foreach ($cards as [$label, $value, $color, $icon])
+        @foreach ($kpis as [$label, $value, $color, $icon])
             <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
                 <div class="flex items-center justify-between">
                     <span class="text-xs font-medium uppercase text-gray-500 dark:text-gray-400">{{ $label }}</span>
@@ -25,51 +23,133 @@
         @endforeach
     </div>
 
-    {{-- Two-column breakdown --}}
-    <div class="grid gap-6 lg:grid-cols-2">
+    {{-- ── Section 2: Project health strip ───────────────────────────────── --}}
+    <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+        @php
+            $health = [
+                ['Bugs',           $taskStats['bugs'],                                                   'warning', 'heroicon-o-bug-ant'],
+                ['Est. Hours',     number_format($taskStats['estimated_hours'], 1) . 'h',               'gray',    'heroicon-o-clock'],
+                ['Actual Hours',   number_format($taskStats['actual_hours'], 1) . 'h',                  'gray',    'heroicon-o-clock'],
+                ['Hours Logged',   number_format($totalHoursLogged, 1) . 'h',                           'info',    'heroicon-o-clipboard-document-check'],
+                ['Handoffs',       $handoffStats['total'] . ' (' . $handoffStats['pending'] . ' open)', 'warning', 'heroicon-o-arrow-right-on-rectangle'],
+                ['Reviews',        $reviewStats['total'] . ' (' . $reviewStats['approved'] . ' ✓)',      'success', 'heroicon-o-magnifying-glass-circle'],
+            ];
+        @endphp
+        @foreach ($health as [$label, $value, $color, $icon])
+            <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium uppercase text-gray-500 dark:text-gray-400">{{ $label }}</span>
+                    <x-filament::icon :icon="$icon" class="h-4 w-4 text-{{ $color }}-500" />
+                </div>
+                <div class="mt-2 text-lg font-semibold text-gray-900 dark:text-white">{{ $value }}</div>
+            </div>
+        @endforeach
+    </div>
 
-        {{-- Tasks by status --}}
+    {{-- ── Section 3: Agent state banner ─────────────────────────────────── --}}
+    @if ($project->agent_status)
+        <div class="flex flex-wrap items-center gap-4 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+            <div class="flex items-center gap-2">
+                <x-filament::icon icon="heroicon-o-cpu-chip" class="h-5 w-5 text-primary-500" />
+                <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Agent State</span>
+            </div>
+            <x-filament::badge color="primary">{{ $project->agent_status->getLabel() }}</x-filament::badge>
+            @if ($project->current_phase)
+                <span class="text-xs text-gray-500">Phase: <strong class="text-gray-900 dark:text-white">{{ $project->current_phase }}</strong></span>
+            @endif
+            @if ($project->current_role)
+                <x-filament::badge color="info">{{ $project->current_role }}</x-filament::badge>
+            @endif
+            @if ($project->started_at)
+                <span class="text-xs text-gray-500">Started: {{ $project->started_at->format('M j, Y') }}</span>
+            @endif
+            @if ($project->deadline)
+                <span class="text-xs {{ $project->deadline->isPast() ? 'text-danger-600 font-semibold' : 'text-gray-500' }}">
+                    Deadline: {{ $project->deadline->format('M j, Y') }}
+                    ({{ $project->deadline->diffForHumans() }})
+                </span>
+            @endif
+        </div>
+    @endif
+
+    {{-- ── Section 4: Task breakdown + Time by role ─────────────────────── --}}
+    <div class="grid gap-6 lg:grid-cols-3">
+
         <div class="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-900">
             <h3 class="mb-4 text-base font-semibold text-gray-900 dark:text-white">Tasks by Status</h3>
             @if (empty($tasksByStatus))
                 <p class="text-sm text-gray-500">No tasks yet.</p>
             @else
-                <div class="space-y-2">
+                <div class="space-y-3">
                     @foreach ($tasksByStatus as $status => $count)
-                        @php $enum = \App\Enums\TaskStatus::tryFrom($status); @endphp
-                        <div class="flex items-center justify-between text-sm">
-                            <x-filament::badge :color="$enum?->getColor() ?? 'gray'">
-                                {{ $enum?->getLabel() ?? $status }}
-                            </x-filament::badge>
-                            <span class="font-semibold text-gray-900 dark:text-white">{{ $count }}</span>
+                        @php $enum = \App\Enums\TaskStatus::tryFrom($status); $total = max($taskStats['total'], 1); @endphp
+                        <div class="space-y-1">
+                            <div class="flex items-center justify-between text-sm">
+                                <x-filament::badge :color="$enum?->getColor() ?? 'gray'">
+                                    {{ $enum?->getLabel() ?? $status }}
+                                </x-filament::badge>
+                                <span class="font-semibold text-gray-900 dark:text-white">{{ $count }}</span>
+                            </div>
+                            <div class="h-1.5 w-full rounded-full bg-gray-100 dark:bg-gray-800">
+                                <div class="h-1.5 rounded-full bg-primary-500" style="width: {{ round($count / $total * 100) }}%"></div>
+                            </div>
                         </div>
                     @endforeach
                 </div>
             @endif
         </div>
 
-        {{-- Tasks by role --}}
         <div class="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-900">
             <h3 class="mb-4 text-base font-semibold text-gray-900 dark:text-white">Tasks by Role</h3>
             @if (empty($tasksByRole))
                 <p class="text-sm text-gray-500">No assignments yet.</p>
             @else
-                <div class="space-y-2">
+                <div class="space-y-3">
                     @foreach ($tasksByRole as $role => $count)
-                        @php $enum = \App\Enums\Role::tryFrom($role); @endphp
-                        <div class="flex items-center justify-between text-sm">
-                            <span class="text-gray-700 dark:text-gray-300">
-                                {{ $enum?->getLabel() ?? str_replace('-', ' ', ucwords($role, '-')) }}
-                            </span>
-                            <span class="font-semibold text-gray-900 dark:text-white">{{ $count }}</span>
+                        @php $total = max($taskStats['total'], 1); @endphp
+                        <div class="space-y-1">
+                            <div class="flex items-center justify-between text-sm">
+                                <span class="truncate text-gray-700 dark:text-gray-300">
+                                    {{ str_replace('-', ' ', ucwords($role ?? 'unassigned', '-')) }}
+                                </span>
+                                <span class="font-semibold text-gray-900 dark:text-white">{{ $count }}</span>
+                            </div>
+                            <div class="h-1.5 w-full rounded-full bg-gray-100 dark:bg-gray-800">
+                                <div class="h-1.5 rounded-full bg-info-500" style="width: {{ round($count / $total * 100) }}%"></div>
+                            </div>
                         </div>
                     @endforeach
                 </div>
             @endif
         </div>
+
+        <div class="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-900">
+            <h3 class="mb-4 text-base font-semibold text-gray-900 dark:text-white">Time Logged by Role</h3>
+            @if (empty($hoursByRole))
+                <p class="text-sm text-gray-500">No time logged yet.</p>
+            @else
+                @php $maxHours = max(array_values($hoursByRole)); @endphp
+                <div class="space-y-3">
+                    @foreach ($hoursByRole as $role => $hours)
+                        <div class="space-y-1">
+                            <div class="flex items-center justify-between text-sm">
+                                <span class="truncate text-gray-700 dark:text-gray-300">
+                                    {{ str_replace('-', ' ', ucwords($role ?? 'unknown', '-')) }}
+                                </span>
+                                <span class="font-semibold text-gray-900 dark:text-white">{{ number_format((float)$hours, 1) }}h</span>
+                            </div>
+                            <div class="h-1.5 w-full rounded-full bg-gray-100 dark:bg-gray-800">
+                                <div class="h-1.5 rounded-full bg-success-500" style="width: {{ $maxHours > 0 ? round($hours / $maxHours * 100) : 0 }}%"></div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+
     </div>
 
-    {{-- Upcoming milestones & recent decisions --}}
+    {{-- ── Section 5: Milestones + Decisions ─────────────────────────────── --}}
     <div class="grid gap-6 lg:grid-cols-2">
 
         <div class="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-900">
@@ -77,20 +157,29 @@
             @if ($upcomingMilestones->isEmpty())
                 <p class="text-sm text-gray-500">No milestones planned.</p>
             @else
-                <ul class="space-y-3">
+                <ul class="divide-y divide-gray-100 dark:divide-gray-800">
                     @foreach ($upcomingMilestones as $m)
-                        <li class="flex items-center justify-between text-sm">
-                            <div>
-                                <div class="font-medium text-gray-900 dark:text-white">{{ $m->name }}</div>
-                                @if ($m->target_date)
-                                    <div class="text-xs text-gray-500">{{ $m->target_date->format('M j, Y') }}</div>
+                        <li class="py-3">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="truncate font-medium text-sm text-gray-900 dark:text-white">{{ $m->name }}</div>
+                                    <div class="mt-0.5 flex items-center gap-2 text-xs text-gray-500">
+                                        @if ($m->target_date)
+                                            <span class="{{ $m->target_date->isPast() ? 'text-danger-600 font-semibold' : '' }}">
+                                                {{ $m->target_date->format('M j, Y') }}
+                                            </span>
+                                        @endif
+                                        @if ($m->owner_role)
+                                            <span>· {{ $m->owner_role }}</span>
+                                        @endif
+                                    </div>
+                                </div>
+                                @if ($m->status)
+                                    <x-filament::badge :color="$m->status->getColor() ?? 'gray'" class="shrink-0">
+                                        {{ $m->status->getLabel() }}
+                                    </x-filament::badge>
                                 @endif
                             </div>
-                            @if ($m->status)
-                                <x-filament::badge :color="$m->status->getColor() ?? 'gray'">
-                                    {{ $m->status->getLabel() }}
-                                </x-filament::badge>
-                            @endif
                         </li>
                     @endforeach
                 </ul>
@@ -102,11 +191,13 @@
             @if ($recentDecisions->isEmpty())
                 <p class="text-sm text-gray-500">No decisions logged.</p>
             @else
-                <ul class="space-y-3">
+                <ul class="divide-y divide-gray-100 dark:divide-gray-800">
                     @foreach ($recentDecisions as $d)
-                        <li class="text-sm">
-                            <div class="font-medium text-gray-900 dark:text-white">{{ \Illuminate\Support\Str::limit($d->decision, 90) }}</div>
-                            <div class="mt-1 flex items-center gap-2 text-xs text-gray-500">
+                        <li class="py-3">
+                            <div class="text-sm font-medium text-gray-900 dark:text-white">
+                                {{ \Illuminate\Support\Str::limit($d->decision, 100) }}
+                            </div>
+                            <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-500">
                                 @if ($d->decided_by_role)
                                     <span>{{ str_replace('-', ' ', ucwords($d->decided_by_role, '-')) }}</span>
                                 @endif
@@ -118,12 +209,193 @@
                                         {{ $d->impact->getLabel() }}
                                     </x-filament::badge>
                                 @endif
+                                @if ($d->status)
+                                    <x-filament::badge :color="$d->status->getColor() ?? 'gray'" size="xs">
+                                        {{ $d->status->getLabel() }}
+                                    </x-filament::badge>
+                                @endif
                             </div>
                         </li>
                     @endforeach
                 </ul>
             @endif
         </div>
+
+    </div>
+
+    {{-- ── Section 6: Owner updates + Recent handoffs ─────────────────────── --}}
+    <div class="grid gap-6 lg:grid-cols-2">
+
+        <div class="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-900">
+            <h3 class="mb-4 flex items-center gap-2 text-base font-semibold text-gray-900 dark:text-white">
+                Owner Updates
+                @if ($pendingUpdates > 0)
+                    <x-filament::badge color="warning">{{ $pendingUpdates }} open</x-filament::badge>
+                @endif
+            </h3>
+            @if ($recentUpdates->isEmpty())
+                <p class="text-sm text-gray-500">No owner updates yet.</p>
+            @else
+                <ul class="divide-y divide-gray-100 dark:divide-gray-800">
+                    @foreach ($recentUpdates as $u)
+                        <li class="py-3">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="truncate text-sm font-medium text-gray-900 dark:text-white">{{ $u->title }}</div>
+                                    <div class="mt-0.5 flex items-center gap-2 text-xs text-gray-500">
+                                        @if ($u->kind)
+                                            <span>{{ $u->kind->getLabel() }}</span>
+                                        @endif
+                                        <span>· {{ $u->created_at->diffForHumans() }}</span>
+                                    </div>
+                                </div>
+                                <div class="flex shrink-0 flex-col items-end gap-1">
+                                    @if ($u->status)
+                                        <x-filament::badge :color="$u->status->getColor() ?? 'gray'">
+                                            {{ $u->status->getLabel() }}
+                                        </x-filament::badge>
+                                    @endif
+                                    @if ($u->priority)
+                                        <x-filament::badge :color="$u->priority->getColor() ?? 'gray'" size="xs">
+                                            {{ $u->priority->getLabel() }}
+                                        </x-filament::badge>
+                                    @endif
+                                </div>
+                            </div>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </div>
+
+        <div class="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-900">
+            <h3 class="mb-4 flex items-center gap-2 text-base font-semibold text-gray-900 dark:text-white">
+                Recent Handoffs
+                @if ($handoffStats['pending'] > 0)
+                    <x-filament::badge color="warning">{{ $handoffStats['pending'] }} pending</x-filament::badge>
+                @endif
+            </h3>
+            @if ($recentHandoffs->isEmpty())
+                <p class="text-sm text-gray-500">No handoffs yet.</p>
+            @else
+                <ul class="divide-y divide-gray-100 dark:divide-gray-800">
+                    @foreach ($recentHandoffs as $h)
+                        <li class="py-3">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    @if ($h->task)
+                                        <div class="truncate text-xs text-gray-500 mb-1">{{ $h->task->title }}</div>
+                                    @endif
+                                    <div class="flex items-center gap-2 text-sm">
+                                        <x-filament::badge color="gray">{{ $h->from_role }}</x-filament::badge>
+                                        <x-filament::icon icon="heroicon-o-arrow-right" class="h-3 w-3 text-gray-400" />
+                                        <x-filament::badge color="info">{{ $h->to_role }}</x-filament::badge>
+                                    </div>
+                                    @if ($h->expected_deliverable)
+                                        <div class="mt-1 text-xs text-gray-500 truncate">{{ \Illuminate\Support\Str::limit($h->expected_deliverable, 60) }}</div>
+                                    @endif
+                                </div>
+                                @if ($h->status)
+                                    <x-filament::badge :color="$h->status->getColor() ?? 'gray'" class="shrink-0">
+                                        {{ $h->status->getLabel() }}
+                                    </x-filament::badge>
+                                @endif
+                            </div>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </div>
+
+    </div>
+
+    {{-- ── Section 7: Live Activity Feed ──────────────────────────────────── --}}
+    <div class="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-900">
+        <div class="mb-4 flex items-center justify-between">
+            <h3 class="text-base font-semibold text-gray-900 dark:text-white">
+                Agent Activity Feed
+                <span class="ml-2 text-xs font-normal text-gray-500">last {{ count($activities) }} events</span>
+            </h3>
+            <div class="flex items-center gap-2">
+                @if ($activityStats['total'] > 0)
+                    <x-filament::badge color="gray">{{ $activityStats['total'] }} total</x-filament::badge>
+                @endif
+                <span class="text-xs text-gray-400">Live via Reverb · polling 15s</span>
+            </div>
+        </div>
+
+        <div class="max-h-[28rem] space-y-2 overflow-y-auto pr-1">
+            @forelse ($activities as $i => $a)
+                <div class="flex items-start gap-3 rounded-lg border border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/50 p-3
+                    {{ $i === 0 ? 'border-l-4 border-l-primary-500' : '' }}">
+                    <div class="mt-0.5 shrink-0">
+                        <span class="inline-flex items-center rounded-md bg-white px-2 py-1 text-xs font-medium text-gray-600 ring-1 ring-inset ring-gray-300 dark:bg-gray-900 dark:text-gray-300 dark:ring-gray-700">
+                            {{ $a['role'] }}
+                        </span>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-sm font-medium text-gray-900 dark:text-white">{{ $a['message'] }}</p>
+                        <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                            <span class="font-mono">{{ $a['event_type'] }}</span>
+                            · {{ \Illuminate\Support\Carbon::parse($a['occurred_at'])->diffForHumans() }}
+                        </p>
+                    </div>
+                </div>
+            @empty
+                <div class="py-8 text-center text-sm italic text-gray-400">
+                    No activity yet. Events appear here in real time as agents work.
+                </div>
+            @endforelse
+        </div>
+    </div>
+
+    {{-- ── Section 8: Activity breakdown ──────────────────────────────────── --}}
+    <div class="grid gap-6 lg:grid-cols-2">
+
+        <div class="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-900">
+            <h3 class="mb-4 text-base font-semibold text-gray-900 dark:text-white">Activity by Role</h3>
+            @if (empty($activityStats['roles']))
+                <p class="text-sm text-gray-500">No data yet.</p>
+            @else
+                @php $maxAct = max(array_values($activityStats['roles'])); @endphp
+                <div class="space-y-3">
+                    @foreach ($activityStats['roles'] as $role => $count)
+                        <div class="space-y-1">
+                            <div class="flex items-center justify-between text-sm">
+                                <span class="truncate text-gray-700 dark:text-gray-300">{{ $role }}</span>
+                                <span class="font-semibold text-gray-900 dark:text-white">{{ $count }}</span>
+                            </div>
+                            <div class="h-1.5 w-full rounded-full bg-gray-100 dark:bg-gray-800">
+                                <div class="h-1.5 rounded-full bg-primary-500" style="width: {{ round($count / $maxAct * 100) }}%"></div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+
+        <div class="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-900">
+            <h3 class="mb-4 text-base font-semibold text-gray-900 dark:text-white">Activity by Event Type</h3>
+            @if (empty($activityStats['by_event']))
+                <p class="text-sm text-gray-500">No data yet.</p>
+            @else
+                @php $maxEvt = max(array_values($activityStats['by_event'])); @endphp
+                <div class="space-y-3">
+                    @foreach ($activityStats['by_event'] as $eventType => $count)
+                        <div class="space-y-1">
+                            <div class="flex items-center justify-between text-sm">
+                                <span class="font-mono text-xs text-gray-700 dark:text-gray-300">{{ $eventType }}</span>
+                                <span class="font-semibold text-gray-900 dark:text-white">{{ $count }}</span>
+                            </div>
+                            <div class="h-1.5 w-full rounded-full bg-gray-100 dark:bg-gray-800">
+                                <div class="h-1.5 rounded-full bg-success-500" style="width: {{ round($count / $maxEvt * 100) }}%"></div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+
     </div>
 
 </div>

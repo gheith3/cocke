@@ -10,6 +10,7 @@ use App\Mcp\Tools\CreateHandoffTool;
 use App\Mcp\Tools\CreateReviewTool;
 use App\Mcp\Tools\CreateTaskTool;
 use App\Mcp\Tools\CreateUpdateTool;
+use App\Mcp\Tools\CreateWorktreeTool;
 use App\Mcp\Tools\DeleteAssetTool;
 use App\Mcp\Tools\EmitActivityTool;
 use App\Mcp\Tools\GetAssetUrlTool;
@@ -23,9 +24,11 @@ use App\Mcp\Tools\ListPendingUpdatesTool;
 use App\Mcp\Tools\ListProjectsTool;
 use App\Mcp\Tools\ListRoleQueuesTool;
 use App\Mcp\Tools\ListTasksTool;
+use App\Mcp\Tools\ListWorktreesTool;
 use App\Mcp\Tools\LogDecisionTool;
 use App\Mcp\Tools\MarkUpdateDoneTool;
 use App\Mcp\Tools\PeekRoleQueueTool;
+use App\Mcp\Tools\RemoveWorktreeTool;
 use App\Mcp\Tools\ResumeProjectTool;
 use App\Mcp\Tools\SetProjectPhaseTool;
 use App\Mcp\Tools\UpdateTaskStatusTool;
@@ -37,7 +40,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Attributes\Version;
 
 #[Name('Fahim Server')]
-#[Version('0.7.0')]
+#[Version('0.8.0')]
 #[Instructions(<<<'TXT'
 This is the Fahim AI-Led Software Company control plane.
 
@@ -90,6 +93,17 @@ Assets (MinIO-backed)
   - list-assets-tool          : list assets for a project (filter by kind / role)
   - get-asset-url-tool        : resolve public URL for an asset by id or minio_key
   - delete-asset-tool         : remove an asset from MinIO and project_assets
+
+Git worktrees (parallel-subagent isolation)
+  - create-worktree-tool      : git worktree add for a branch under
+                                Projects/<slug>/worktrees/<role-slug>/<branch>.
+                                Creates branch from base_branch (default develop)
+                                if it does not exist. Tracked in project_worktrees.
+  - list-worktrees-tool       : list active worktrees for a project (refreshes
+                                HEAD SHA + dirty state from disk by default).
+  - remove-worktree-tool      : git worktree remove + prune + soft-delete row.
+                                Refuses if dirty unless force=true. Optionally
+                                deletes the local branch (remote untouched).
 
 ## Mandatory workflow
 
@@ -177,6 +191,11 @@ class FahimServer extends Server
         ListAssetsTool::class,
         GetAssetUrlTool::class,
         DeleteAssetTool::class,
+
+        // Git worktrees (parallel-subagent isolation)
+        CreateWorktreeTool::class,
+        ListWorktreesTool::class,
+        RemoveWorktreeTool::class,
     ];
 
     protected array $resources = [
