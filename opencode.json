@@ -53,15 +53,6 @@
       "enabled": true,
       "timeout": 30000
     },
-    "redis": {
-      "type": "local",
-      "command": [
-        "mcp-server-redis",
-        "redis://localhost:5814"
-      ],
-      "enabled": true,
-      "timeout": 30000
-    },
     "qdrant": {
       "type": "local",
       "command": ["uvx", "mcp-server-qdrant"],

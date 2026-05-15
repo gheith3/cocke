@@ -2,17 +2,23 @@
 
 namespace App\Mcp\Servers;
 
+use App\Mcp\Tools\ClearProjectRedisTool;
 use App\Mcp\Tools\CompleteMilestoneTool;
 use App\Mcp\Tools\CompleteTaskTool;
 use App\Mcp\Tools\CreateHandoffTool;
 use App\Mcp\Tools\CreateReviewTool;
 use App\Mcp\Tools\CreateTaskTool;
 use App\Mcp\Tools\EmitActivityTool;
+use App\Mcp\Tools\GetMetricsTool;
+use App\Mcp\Tools\GetProjectHotStateTool;
 use App\Mcp\Tools\GetProjectPromptTool;
 use App\Mcp\Tools\GetProjectTool;
+use App\Mcp\Tools\GetRoleStatusTool;
 use App\Mcp\Tools\ListProjectsTool;
+use App\Mcp\Tools\ListRoleQueuesTool;
 use App\Mcp\Tools\ListTasksTool;
 use App\Mcp\Tools\LogDecisionTool;
+use App\Mcp\Tools\PeekRoleQueueTool;
 use App\Mcp\Tools\SetProjectPhaseTool;
 use App\Mcp\Tools\UpdateTaskStatusTool;
 use Laravel\Mcp\Server;
@@ -21,7 +27,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Attributes\Version;
 
 #[Name('Fahim Server')]
-#[Version('0.2.0')]
+#[Version('0.3.0')]
 #[Instructions(<<<'TXT'
 This is the Fahim AI-Led Software Company control plane.
 
@@ -50,6 +56,14 @@ Work tracking
 Orchestration
   - set-project-phase-tool    : advance phase + role + agent_status atomically
   - emit-activity-tool        : free-form activity event for the live feed
+
+Live state (Redis-backed, no separate redis MCP needed)
+  - get-role-status-tool      : is a role busy/idle/blocked?
+  - list-role-queues-tool     : queue depth per role
+  - peek-role-queue-tool      : next N task IDs queued for a role (with titles)
+  - get-project-hot-state-tool: current role/phase/last_event for a project
+  - get-metrics-tool          : all fahim:metric:* counters (filterable)
+  - clear-project-redis-tool  : namespace-safe Redis reset for one project
 
 ## Mandatory workflow
 
@@ -106,6 +120,14 @@ class FahimServer extends Server
         // Orchestration
         SetProjectPhaseTool::class,
         EmitActivityTool::class,
+
+        // Live state (Redis-backed)
+        GetRoleStatusTool::class,
+        ListRoleQueuesTool::class,
+        PeekRoleQueueTool::class,
+        GetProjectHotStateTool::class,
+        GetMetricsTool::class,
+        ClearProjectRedisTool::class,
     ];
 
     protected array $resources = [

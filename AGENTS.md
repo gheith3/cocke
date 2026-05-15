@@ -282,6 +282,12 @@ the orchestrator MUST use the **`fahim` MCP server** (registered in
 | `complete-milestone-tool` | Mark a milestone done (auto-creates if missing). Required before launch. |
 | `set-project-phase-tool` | Advance current_phase + current_role + agent_status; emits phase_change. |
 | `emit-activity-tool` | Insert + broadcast a project_activity row (live dashboard feed). |
+| `get-role-status-tool` | Is a role busy/idle/blocked? Reads `fahim:role:status:<Role>` from Redis. |
+| `list-role-queues-tool` | Queue depth per role (LLEN on every `fahim:queue:<Role>`). |
+| `peek-role-queue-tool` | Next N task IDs queued for a role, joined with task titles + priority. |
+| `get-project-hot-state-tool` | Live hot-state hash for a project (`fahim:project:<id>:current`). |
+| `get-metrics-tool` | All `fahim:metric:*` counters (filterable by prefix). |
+| `clear-project-redis-tool` | Namespace-safe Redis reset for one project (never touches role status / global metrics). |
 
 > **Workflow rule:** every task lifecycle MUST be `create-task-tool` →
 > `update-task-status-tool` (in_progress) → `complete-task-tool`. Never silently
