@@ -65,15 +65,10 @@
       }
     },
     "fahim": {
-      "type": "local",
-      "command": [
-        "php",
-        "dashboard/artisan",
-        "mcp:start",
-        "fahim"
-      ],
+      "type": "remote",
+      "url": "https://ai-sh.test/mcp/fahim",
       "enabled": true,
-      "timeout": 30000
+      "timeout": 60000
     }
   }
 }
