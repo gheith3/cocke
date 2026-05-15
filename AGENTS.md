@@ -288,6 +288,9 @@ the orchestrator MUST use the **`fahim` MCP server** (registered in
 | `get-project-hot-state-tool` | Live hot-state hash for a project (`fahim:project:<id>:current`). |
 | `get-metrics-tool` | All `fahim:metric:*` counters (filterable by prefix). |
 | `clear-project-redis-tool` | Namespace-safe Redis reset for one project (never touches role status / global metrics). |
+| `upload-asset-tool` | Upload bytes (base64) to MinIO for a project, create `project_assets` row, emit `asset_uploaded` event. |
+| `list-assets-tool` | List MinIO assets for a project (filter by kind or role). |
+| `get-asset-url-tool` | Resolve public URL for an asset by `asset_id` or `minio_key`. |
 
 > **Workflow rule:** every task lifecycle MUST be `create-task-tool` →
 > `update-task-status-tool` (in_progress) → `complete-task-tool`. Never silently

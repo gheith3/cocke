@@ -9,11 +9,13 @@ use App\Mcp\Tools\CreateHandoffTool;
 use App\Mcp\Tools\CreateReviewTool;
 use App\Mcp\Tools\CreateTaskTool;
 use App\Mcp\Tools\EmitActivityTool;
+use App\Mcp\Tools\GetAssetUrlTool;
 use App\Mcp\Tools\GetMetricsTool;
 use App\Mcp\Tools\GetProjectHotStateTool;
 use App\Mcp\Tools\GetProjectPromptTool;
 use App\Mcp\Tools\GetProjectTool;
 use App\Mcp\Tools\GetRoleStatusTool;
+use App\Mcp\Tools\ListAssetsTool;
 use App\Mcp\Tools\ListProjectsTool;
 use App\Mcp\Tools\ListRoleQueuesTool;
 use App\Mcp\Tools\ListTasksTool;
@@ -21,13 +23,14 @@ use App\Mcp\Tools\LogDecisionTool;
 use App\Mcp\Tools\PeekRoleQueueTool;
 use App\Mcp\Tools\SetProjectPhaseTool;
 use App\Mcp\Tools\UpdateTaskStatusTool;
+use App\Mcp\Tools\UploadAssetTool;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Attributes\Instructions;
 use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Attributes\Version;
 
 #[Name('Fahim Server')]
-#[Version('0.3.0')]
+#[Version('0.4.0')]
 #[Instructions(<<<'TXT'
 This is the Fahim AI-Led Software Company control plane.
 
@@ -64,6 +67,12 @@ Live state (Redis-backed, no separate redis MCP needed)
   - get-project-hot-state-tool: current role/phase/last_event for a project
   - get-metrics-tool          : all fahim:metric:* counters (filterable)
   - clear-project-redis-tool  : namespace-safe Redis reset for one project
+
+Assets (MinIO-backed)
+  - upload-asset-tool         : upload bytes (base64) to projects/<slug>/<role>/<file>,
+                                creates project_assets row + emits asset_uploaded
+  - list-assets-tool          : list assets for a project (filter by kind / role)
+  - get-asset-url-tool        : resolve public URL for an asset by id or minio_key
 
 ## Mandatory workflow
 
@@ -128,6 +137,11 @@ class FahimServer extends Server
         GetProjectHotStateTool::class,
         GetMetricsTool::class,
         ClearProjectRedisTool::class,
+
+        // Assets (MinIO-backed)
+        UploadAssetTool::class,
+        ListAssetsTool::class,
+        GetAssetUrlTool::class,
     ];
 
     protected array $resources = [
