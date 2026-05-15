@@ -2,11 +2,17 @@
 
 namespace App\Mcp\Servers;
 
+use App\Mcp\Tools\CompleteMilestoneTool;
+use App\Mcp\Tools\CompleteTaskTool;
+use App\Mcp\Tools\CreateHandoffTool;
+use App\Mcp\Tools\CreateReviewTool;
+use App\Mcp\Tools\CreateTaskTool;
 use App\Mcp\Tools\EmitActivityTool;
 use App\Mcp\Tools\GetProjectPromptTool;
 use App\Mcp\Tools\GetProjectTool;
 use App\Mcp\Tools\ListProjectsTool;
 use App\Mcp\Tools\ListTasksTool;
+use App\Mcp\Tools\LogDecisionTool;
 use App\Mcp\Tools\SetProjectPhaseTool;
 use App\Mcp\Tools\UpdateTaskStatusTool;
 use Laravel\Mcp\Server;
@@ -15,39 +21,89 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Attributes\Version;
 
 #[Name('Fahim Server')]
-#[Version('0.1.0')]
+#[Version('0.2.0')]
 #[Instructions(<<<'TXT'
 This is the Fahim AI-Led Software Company control plane.
 
-Use these tools to:
-  - Discover projects: list_projects, get_project, get_project_prompt
-  - Track work: list_tasks, update_task_status
-  - Coordinate agents: set_project_phase (for major phase handoffs)
-  - Stream live updates to the dashboard: emit_activity (task_started,
-    task_completed, decision_logged, asset_uploaded, deploy, chat, ...)
+EVERY meaningful action MUST be logged via one of these tools — never
+"silently" complete work. The dashboard's live feed, the Redis hot state,
+the Postgres source of truth, and the Qdrant semantic memory all depend on
+agents calling the right tool at the right moment.
 
-Workflow:
-  1. User says "Start project: <slug>". Call get_project_prompt to read the
-     orchestration prompt, then get_project for the full intake JSON.
-  2. As you work, call emit_activity for every meaningful event so the
-     dashboard's live feed (Reverb websockets) stays current.
-  3. On big phase changes, call set_project_phase. This stamps started_at on
-     first move out of draft and updates current_phase / current_role /
-     agent_status atomically.
-  4. When you create or modify tasks, the TaskObserver auto-writes
-     task_events and updates Redis. Just call update_task_status — do not
-     duplicate event logging.
+## Tool catalog
+
+Discovery
+  - list-projects-tool        : enumerate projects (filter by status/client)
+  - get-project-tool          : full intake JSON for a project
+  - get-project-prompt-tool   : the orchestration prompt for this project
+  - list-tasks-tool           : tasks on a project (filter by status/role/priority)
+
+Work tracking
+  - create-task-tool          : add a new task to a project
+  - update-task-status-tool   : change status / owner / actual_hours
+  - complete-task-tool        : MARK DONE with required summary + deliverables + links
+  - create-handoff-tool       : explicit handoff with context + expected deliverable
+  - create-review-tool        : record code/design/QA/security review verdict
+  - log-decision-tool         : architecture/business decision with rationale
+  - complete-milestone-tool   : mark a milestone done (creates it if missing)
+
+Orchestration
+  - set-project-phase-tool    : advance phase + role + agent_status atomically
+  - emit-activity-tool        : free-form activity event for the live feed
+
+## Mandatory workflow
+
+1. "Start project: <slug>"
+   → get-project-prompt-tool → get-project-tool → set-project-phase-tool(planning)
+
+2. Picking up a task
+   → update-task-status-tool(status=in_progress) → emit-activity-tool(task_started)
+
+3. Finishing a task — NEVER just set status=completed
+   → complete-task-tool with summary + deliverables + links (+ branch/PR/commit if code)
+
+4. Handing off to another role
+   → create-handoff-tool (re-assigns owner + records context)
+
+5. Reviewing someone's work
+   → create-review-tool (verdict + feedback + checklist)
+
+6. Making a decision
+   → log-decision-tool (rationale + alternatives + impact)
+
+7. Wrapping a phase
+   → complete-milestone-tool → set-project-phase-tool (next phase)
+
+8. Deploying
+   → emit-activity-tool(event_type=deploy)
+
+9. Project launched
+   → set-project-phase-tool(agent_status=launched)
 
 All project-scoped tools accept either a slug or UUID via id_or_slug.
+
+NEVER skip steps. If you completed work without calling complete-task-tool,
+the dashboard, future agents, and the client will not know it happened.
 TXT)]
 class FahimServer extends Server
 {
     protected array $tools = [
+        // Discovery
         ListProjectsTool::class,
         GetProjectTool::class,
         GetProjectPromptTool::class,
         ListTasksTool::class,
+
+        // Work tracking
+        CreateTaskTool::class,
         UpdateTaskStatusTool::class,
+        CompleteTaskTool::class,
+        CreateHandoffTool::class,
+        CreateReviewTool::class,
+        LogDecisionTool::class,
+        CompleteMilestoneTool::class,
+
+        // Orchestration
         SetProjectPhaseTool::class,
         EmitActivityTool::class,
     ];

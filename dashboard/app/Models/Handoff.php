@@ -14,7 +14,7 @@ class Handoff extends Model
 
     protected $fillable = [
         'task_id', 'from_role', 'to_role', 'context',
-        'acceptance_criteria', 'status', 'accepted_at',
+        'expected_deliverable', 'acceptance_criteria', 'status', 'accepted_at',
     ];
 
     protected function casts(): array

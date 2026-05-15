@@ -231,3 +231,20 @@ If a client relationship ends badly:
 **Last Updated:** 2024-05-14
 **Owner:** COO + CFO
 **Review Cycle:** Quarterly
+
+---
+
+## MCP-FIRST WORKFLOW (MANDATORY)
+
+Every task you execute MUST follow the canonical loop defined in:
+
+**`Workflows/mcp-first-workflow.md`**
+
+Key tool calls per task:
+- `update-task-status-tool` (status=`in_progress`) when you start
+- `log-decision-tool` for every notable choice
+- `create-handoff-tool` when work moves to another role
+- `create-review-tool` before completion (Tech-Lead / QA / Security)
+- `complete-task-tool` to finish (NEVER `update-task-status` to completed)
+- `complete-milestone-tool` for major milestones
+- Run `php dashboard/artisan fahim:project:health <slug>` before any launch

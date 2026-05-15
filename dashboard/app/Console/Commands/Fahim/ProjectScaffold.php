@@ -118,17 +118,168 @@ class ProjectScaffold extends Command
         $this->writeStarterDoc("{$base}/docs", 'tech-spec.md', $projectName);
         $this->writeStarterDoc("{$base}/docs", 'design-brief.md', $projectName);
         $this->writeStarterDoc("{$base}/docs", 'runbook.md', $projectName);
+        $this->writeStarterDoc("{$base}/docs", 'retrospective.md', $projectName);
+
+        // 7. Write infrastructure templates (Docker, CI, PR template, branch protection)
+        $this->writeInfraTemplates($base, $slug);
 
         $this->newLine();
         $this->info("Scaffolded: {$base}");
-        $this->line("  docs/        → PRD, tech-spec, design-brief, runbook");
+        $this->line("  docs/        → PRD, tech-spec, design-brief, runbook, retrospective");
         $this->line("  deliverables/→ role subfolders (frontend/, backend/, design/, qa/, ...)");
         $this->line("  assets/      → images, logos, exports");
         $this->line("  scripts/     → deployment, migration scripts");
+        $this->line("  infra/       → Dockerfile, docker-compose.yml, CI workflow, PR template");
         $this->newLine();
         $this->line("Project URL: https://ai-sh.test/admin/projects/{$project->id}");
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Copy canonical Docker / CI / PR-template files into the project folder.
+     * These live under <project>/infra/ and the agent moves them into <project>/repo/
+     * once the repo is cloned. This way the templates are versioned with the
+     * project folder, not lost if the repo is recloned.
+     */
+    protected function writeInfraTemplates(string $base, string $slug): void
+    {
+        $infra = "{$base}/infra";
+        if (! File::exists($infra)) {
+            File::makeDirectory($infra, 0755, true);
+        }
+
+        $templates = base_path('../Templates');
+        $template = $this->option('template') ?: 'nextjs';
+
+        // Choose Dockerfile by template
+        $dockerfile = match ($template) {
+            'laravel'      => "{$templates}/Dockerfile.laravel",
+            'react-native' => null,
+            default        => "{$templates}/Dockerfile.nextjs",
+        };
+
+        if ($dockerfile && file_exists($dockerfile) && ! file_exists("{$infra}/Dockerfile")) {
+            File::copy($dockerfile, "{$infra}/Dockerfile");
+        }
+
+        // docker-compose.yml
+        if (file_exists("{$templates}/docker-compose.yml") && ! file_exists("{$infra}/docker-compose.yml")) {
+            $compose = file_get_contents("{$templates}/docker-compose.yml");
+            $compose = str_replace('${PROJECT_SLUG:-app}', $slug, $compose);
+            file_put_contents("{$infra}/docker-compose.yml", $compose);
+        }
+
+        // .dockerignore
+        if (file_exists("{$templates}/.dockerignore") && ! file_exists("{$infra}/.dockerignore")) {
+            File::copy("{$templates}/.dockerignore", "{$infra}/.dockerignore");
+        }
+
+        // .env.example
+        if (! file_exists("{$infra}/.env.example")) {
+            file_put_contents("{$infra}/.env.example", $this->buildEnvExample($slug, $template));
+        }
+
+        // GitHub workflow + PR template
+        $github = "{$infra}/.github";
+        if (! File::exists($github)) {
+            File::makeDirectory("{$github}/workflows", 0755, true);
+        }
+
+        $ciSrc = "{$templates}/github-workflows/ci.{$template}.yml";
+        if (! file_exists($ciSrc)) {
+            $ciSrc = "{$templates}/github-workflows/ci.nextjs.yml";
+        }
+        if (file_exists($ciSrc) && ! file_exists("{$github}/workflows/ci.yml")) {
+            File::copy($ciSrc, "{$github}/workflows/ci.yml");
+        }
+
+        if (file_exists("{$templates}/github-pr-template.md") && ! file_exists("{$github}/PULL_REQUEST_TEMPLATE.md")) {
+            File::copy("{$templates}/github-pr-template.md", "{$github}/PULL_REQUEST_TEMPLATE.md");
+        }
+
+        if (file_exists("{$templates}/branch-protection.json") && ! file_exists("{$github}/branch-protection.json")) {
+            File::copy("{$templates}/branch-protection.json", "{$github}/branch-protection.json");
+        }
+
+        // README inside infra explaining what to do
+        file_put_contents("{$infra}/README.md", $this->buildInfraReadme($slug, $template));
+    }
+
+    protected function buildEnvExample(string $slug, string $template): string
+    {
+        $base = "PROJECT_SLUG={$slug}\n";
+        if ($template === 'laravel') {
+            return $base . <<<ENV
+APP_NAME={$slug}
+APP_ENV=local
+APP_KEY=
+APP_DEBUG=true
+APP_URL=http://localhost
+
+DB_CONNECTION=pgsql
+DB_HOST=db
+DB_PORT=5432
+DB_DATABASE={$slug}
+DB_USERNAME={$slug}
+DB_PASSWORD=changeme
+
+REDIS_HOST=redis
+REDIS_PORT=6379
+ENV;
+        }
+        return $base . <<<ENV
+NODE_ENV=development
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
+
+DATABASE_URL=postgresql://{$slug}:changeme@localhost:5432/{$slug}
+REDIS_URL=redis://localhost:6379
+
+POSTGRES_USER={$slug}
+POSTGRES_PASSWORD=changeme
+POSTGRES_DB={$slug}
+APP_PORT=3000
+DB_PORT=5432
+REDIS_PORT=6379
+ENV;
+    }
+
+    protected function buildInfraReadme(string $slug, string $template): string
+    {
+        return <<<MD
+# {$slug} — Infrastructure
+
+This folder holds canonical infra files generated by Fahim AI scaffold.
+DevOps agents copy these into `<project>/repo/` after the repo is cloned.
+
+## Files
+
+- `Dockerfile` — multi-stage build for {$template}
+- `docker-compose.yml` — local stack (app + Postgres + Redis)
+- `.dockerignore` — keep build context small
+- `.env.example` — required environment variables
+- `.github/workflows/ci.yml` — lint + typecheck + build + test on PR
+- `.github/PULL_REQUEST_TEMPLATE.md` — every PR must follow this
+- `.github/branch-protection.json` — applied via `gh api` to main + develop
+
+## DevOps checklist
+
+1. Copy these files into `<project>/repo/`:
+   ```bash
+   cp -r infra/* infra/.github repo/
+   cp infra/.dockerignore repo/.dockerignore
+   ```
+2. Update `repo/.env.example` with project-specific vars
+3. `cd repo && docker compose up --build` to verify the stack runs locally
+4. Apply branch protection (after first push of main + develop):
+   ```bash
+   REPO=\$(gh repo view --json nameWithOwner -q .nameWithOwner)
+   gh api -X PUT "repos/\$REPO/branches/main/protection"    --input .github/branch-protection.json
+   gh api -X PUT "repos/\$REPO/branches/develop/protection" --input .github/branch-protection.json
+   ```
+5. Mark the corresponding task complete via:
+   `fahim.complete-task-tool` with summary + deliverables
+MD;
     }
 
     protected function buildReadme(Client $client, Project $project, string $slug): string

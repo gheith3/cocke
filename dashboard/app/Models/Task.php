@@ -20,8 +20,9 @@ class Task extends Model
     use HasFactory, HasUuids, SoftDeletes;
 
     protected $fillable = [
-        'project_id', 'title', 'description', 'type',
-        'owner_role', 'status', 'priority', 'deadline',
+        'project_id', 'title', 'description', 'summary', 'deliverables', 'links',
+        'blockers', 'branch', 'pr_url', 'commit_sha',
+        'type', 'owner_role', 'status', 'priority', 'deadline',
         'estimated_hours', 'actual_hours', 'parent_task_id',
         'completed_at',
     ];
@@ -36,6 +37,8 @@ class Task extends Model
             'completed_at'    => 'datetime',
             'estimated_hours' => 'decimal:2',
             'actual_hours'    => 'decimal:2',
+            'deliverables'    => 'array',
+            'links'           => 'array',
             'created_at'      => 'datetime',
             'updated_at'      => 'datetime',
         ];

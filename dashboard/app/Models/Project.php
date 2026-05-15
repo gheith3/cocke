@@ -49,6 +49,9 @@ class Project extends Model
         'current_role',
         'started_at',
         'completed_at',
+        'launch_summary',
+        'metrics',
+        'retrospective',
         'agent_prompt',
         'agent_prompt_locked',
     ];
@@ -77,6 +80,7 @@ class Project extends Model
             'created_at'          => 'datetime',
             'updated_at'          => 'datetime',
             'agent_prompt_locked' => 'boolean',
+            'metrics'             => 'array',
         ];
     }
 

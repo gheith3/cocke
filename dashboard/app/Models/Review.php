@@ -14,7 +14,8 @@ class Review extends Model
     use HasFactory, HasUuids;
 
     protected $fillable = [
-        'task_id', 'reviewer_role', 'review_type', 'verdict', 'feedback', 'reviewed_at',
+        'task_id', 'reviewer_role', 'review_type', 'verdict', 'feedback',
+        'checklist', 'severity', 'reviewed_at',
     ];
 
     protected function casts(): array
@@ -22,6 +23,7 @@ class Review extends Model
         return [
             'review_type' => ReviewType::class,
             'verdict'     => ReviewVerdict::class,
+            'checklist'   => 'array',
             'reviewed_at' => 'datetime',
             'created_at'  => 'datetime',
             'updated_at'  => 'datetime',

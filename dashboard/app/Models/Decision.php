@@ -16,7 +16,7 @@ class Decision extends Model
 
     protected $fillable = [
         'project_id', 'task_id', 'decision', 'rationale',
-        'alternatives', 'decided_by_role', 'impact', 'status', 'decided_at',
+        'alternatives', 'decided_by_role', 'impact', 'tags', 'status', 'decided_at',
     ];
 
     protected function casts(): array
@@ -24,6 +24,7 @@ class Decision extends Model
         return [
             'impact'     => Impact::class,
             'status'     => DecisionStatus::class,
+            'tags'       => 'array',
             'decided_at' => 'datetime',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',

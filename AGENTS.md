@@ -52,58 +52,68 @@ Be the leading AI-native software company where AI agents and human talent colla
 
 ```
 Fahim/
-├── AGENTS.md                       ← THIS FILE (master orchestrator)
+├── AGENTS.md                       ← THIS FILE (company HQ — every agent reads it first)
+├── opencode.json                   ← opencode config: primary agent + MCP servers + permissions
 │
-├── Executive/                      ← Leadership & strategy
-│   ├── CEO/
-│   ├── CTO/
-│   ├── CFO/
-│   └── COO/
+├── .opencode/
+│   └── agents/                     ← All AI agents live here. One file = one role.
+│       ├── fahim.md                ← PRIMARY orchestrator (entry point for every session)
+│       ├── CEO.md                  ← Executive
+│       ├── CTO.md
+│       ├── CFO.md
+│       ├── COO.md
+│       ├── Product-Manager.md      ← Product
+│       ├── Project-Manager.md
+│       ├── Tech-Lead.md            ← Engineering
+│       ├── Frontend-Developer.md
+│       ├── Backend-Developer.md
+│       ├── FullStack-Developer.md
+│       ├── Mobile-Developer.md
+│       ├── UI-UX-Designer.md       ← Design
+│       ├── Graphic-Designer.md
+│       ├── QA-Engineer.md          ← QA
+│       ├── DevOps-Engineer.md      ← DevOps
+│       ├── System-Admin.md
+│       ├── Security-Engineer.md    ← Security
+│       ├── Marketing-Manager.md    ← Marketing
+│       ├── Content-Writer.md
+│       ├── SEO-Specialist.md
+│       ├── Social-Media-Manager.md
+│       ├── Customer-Support.md     ← Support
+│       └── HR-Manager.md           ← HR
 │
-├── Engineering/                    ← Code & build
-│   ├── Tech-Lead/
-│   ├── Frontend-Developer/
-│   ├── Backend-Developer/
-│   ├── Mobile-Developer/
-│   └── FullStack-Developer/
+├── Workflows/                      ← Cross-role SOPs & playbooks
+│   ├── mcp-first-workflow.md       ← Canonical task lifecycle (every role follows this)
+│   ├── git-workflow.md             ← Branch model, PR flow, repo bootstrap
+│   ├── data-layer-sop.md           ← Postgres + Redis + Qdrant usage rules
+│   └── onboarding.md               ← New-agent onboarding
 │
-├── Design/                         ← Visual & UX
-│   ├── UI-UX-Designer/
-│   └── Graphic-Designer/
-│
-├── Product/                        ← What to build & when
-│   ├── Project-Manager/
-│   └── Product-Manager/
-│
-├── QA/                             ← Quality gate
-│   └── QA-Engineer/
-│
-├── DevOps/                         ← Ship & run
-│   ├── DevOps-Engineer/
-│   └── System-Admin/
-│
-├── Security/                       ← Protect
-│   └── Security-Engineer/
-│
-├── Marketing/                      ← Growth
-│   ├── Marketing-Manager/
-│   ├── Content-Writer/
-│   ├── SEO-Specialist/
-│   └── Social-Media-Manager/
-│
-├── Support/                        ← Client success
-│   └── Customer-Support/
-│
-├── HR/                             ← People & ops
-│   └── HR-Manager/
+├── Templates/                      ← Reusable Docker / CI / docs templates
+│   ├── Dockerfile.nextjs
+│   ├── Dockerfile.laravel
+│   ├── docker-compose.yml
+│   ├── github-workflows/ci.nextjs.yml
+│   ├── github-pr-template.md
+│   └── branch-protection.json
 │
 ├── Projects/                       ← Active & archived client work
 ├── Clients/                        ← Client profiles & contracts
-├── Templates/                      ← Reusable docs (PRDs, specs, briefs)
-└── Workflows/                      ← Cross-team SOPs & playbooks
+│
+├── dashboard/                      ← Laravel + Filament dashboard (https://ai-sh.test/admin)
+│                                     hosts Postgres-backed projects, tasks, MCP server,
+│                                     and the live activity feed (Reverb).
+│
+└── scripts/                        ← Operational scripts
+    ├── generate-opencode-agents.py ← Regenerates .opencode/agents/* from source-of-truth
+    ├── db-write.{ps1,sh}           ← Postgres write helpers
+    └── health-check.ps1            ← MCP health check
 ```
 
-Every folder above contains its own `AGENTS.md` with role-specific instructions.
+Every role agent lives in `.opencode/agents/<Role>.md` as a single markdown file
+(frontmatter + full manual). This is the **single source of truth** for that role.
+
+Cross-role SOPs (git workflow, MCP-first task lifecycle, data layer) live in
+`Workflows/` and are referenced by every role agent.
 
 ---
 
@@ -137,7 +147,7 @@ Classify the task type:
 | Budget, invoices, finance | CFO |
 
 ### Step 3 — ROUTE
-Open the target role's `AGENTS.md` (e.g. `Engineering/Backend-Developer/AGENTS.md`).
+Open the target role's agent file in `.opencode/agents/` (e.g. `.opencode/agents/Backend-Developer.md`).
 Follow its workflow and templates exactly.
 
 ### Step 4 — EXECUTE
@@ -263,9 +273,71 @@ the orchestrator MUST use the **`fahim` MCP server** (registered in
 | `get-project-tool` | Full intake JSON for a project (overview, goals, URLs, assets). |
 | `get-project-prompt-tool` | The stored orchestration prompt (pass `regenerate:true` to rebuild). |
 | `list-tasks-tool` | List tasks for a project (filter by status / owner_role / priority). |
+| `create-task-tool` | **Create** a new task with title, owner_role, priority, type, estimate. |
 | `update-task-status-tool` | Update task status / owner / actual_hours — `TaskObserver` auto-writes events. |
+| `complete-task-tool` | **MANDATORY way to finish work.** Captures summary, deliverables, links, branch, PR URL, commit SHA. Use this instead of update-task-status when status would become `completed`. |
+| `create-handoff-tool` | Explicit hand-off between roles with context + expected_deliverable. Reassigns task owner. |
+| `create-review-tool` | Log a code / design / QA / security review with verdict + checklist + severity. |
+| `log-decision-tool` | Capture an architecture or business decision with rationale, alternatives, impact, tags. |
+| `complete-milestone-tool` | Mark a milestone done (auto-creates if missing). Required before launch. |
 | `set-project-phase-tool` | Advance current_phase + current_role + agent_status; emits phase_change. |
 | `emit-activity-tool` | Insert + broadcast a project_activity row (live dashboard feed). |
+
+> **Workflow rule:** every task lifecycle MUST be `create-task-tool` →
+> `update-task-status-tool` (in_progress) → `complete-task-tool`. Never silently
+> set `status = completed` via the update tool. Every cross-role transition
+> MUST go through `create-handoff-tool`. Every notable choice MUST be captured
+> with `log-decision-tool`. Every PR merge MUST be followed by `create-review-tool`.
+
+### Mandatory Workflow per Task
+
+```
+1. create-task-tool          -> task is pending
+2. update-task-status-tool   -> in_progress  (also emits task_started)
+3. (do the work, commit to feat/* branch, open PR)
+4. create-review-tool        -> verdict approved (Tech-Lead / QA / Security as relevant)
+5. complete-task-tool        -> captures summary + deliverables + branch + pr_url + commit_sha
+                                (auto-stamps completed_at, emits task_completed)
+6. create-handoff-tool       -> only if work continues with another role
+```
+
+Skipping any of these steps causes the Polyglot-style failures: orphan
+branches, no summaries, empty milestones, untracked decisions.
+
+### Project Health Gate
+
+Before any role flips `agent_status` to `launched`, run:
+
+```bash
+php dashboard/artisan fahim:project:health <slug>
+```
+
+This invokes `App\Services\ProjectGuard` and reports:
+- Whether `current_role` is a valid Fahim role
+- Open tasks (must be 0)
+- Milestones count (must be ≥ 1)
+- Decisions / handoffs / reviews counts
+- Launch blockers (must be empty)
+
+The dashboard launch action also calls `ProjectGuard::canLaunch()` and will
+refuse to launch with non-empty blockers.
+
+### Project Infrastructure Bootstrap
+
+Every new project scaffolded with `php artisan fahim:project:scaffold` now
+receives an `infra/` folder containing:
+
+- `Dockerfile` (matched to project type — Next.js or Laravel)
+- `docker-compose.yml` (app + Postgres + Redis, MinIO + Mailpit optional)
+- `.dockerignore`
+- `.env.example`
+- `.github/workflows/ci.yml` (lint + typecheck + build + test on every PR)
+- `.github/PULL_REQUEST_TEMPLATE.md` (acceptance criteria + screenshots + security)
+- `.github/branch-protection.json` (apply via `gh api`)
+
+The DevOps-Engineer role is responsible for moving `infra/Dockerfile` and
+`infra/docker-compose.yml` to the project repo root, adjusting paths, and
+applying branch protection on `main` and `develop`.
 
 ### Live Activity Broadcast
 Every role MUST emit at least these events via `fahim.emit-activity-tool`

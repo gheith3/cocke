@@ -7,7 +7,7 @@
 ## 1. Read order (do not skip)
 
 1. **`AGENTS.md`** at company root — the master orchestrator. Especially Section 5 (Data & Memory Layer).
-2. **Your role's `AGENTS.md`** — e.g., `Engineering/Backend-Developer/AGENTS.md`.
+2. **Your role's agent file** — e.g., `.opencode/agents/Backend-Developer.md`.
 3. **`Workflows/data-layer-sop.md`** — concrete SQL / Redis / Qdrant patterns.
 4. This file (`Workflows/onboarding.md`).
 

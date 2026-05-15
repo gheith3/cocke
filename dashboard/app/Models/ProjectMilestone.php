@@ -16,18 +16,21 @@ class ProjectMilestone extends Model
     protected $table = 'project_milestones';
 
     protected $fillable = [
-        'project_id', 'name', 'description', 'target_date',
-        'completed_at', 'status',
+        'project_id', 'name', 'description', 'summary', 'owner_role',
+        'task_ids', 'acceptance_criteria',
+        'target_date', 'completed_at', 'status',
     ];
 
     protected function casts(): array
     {
         return [
-            'status'       => MilestoneStatus::class,
-            'target_date'  => 'date',
-            'completed_at' => 'datetime',
-            'created_at'   => 'datetime',
-            'updated_at'   => 'datetime',
+            'status'              => MilestoneStatus::class,
+            'target_date'         => 'date',
+            'completed_at'        => 'datetime',
+            'task_ids'            => 'array',
+            'acceptance_criteria' => 'array',
+            'created_at'          => 'datetime',
+            'updated_at'          => 'datetime',
         ];
     }
 

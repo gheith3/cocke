@@ -1,0 +1,51 @@
+# Multi-stage Dockerfile for Laravel 12 / PHP 8.3 + FrankenPHP (or php-fpm)
+# Fahim AI-Led Software Company — canonical Laravel project Dockerfile
+
+# ─── Stage 1: Dependencies (Composer) ───────────────────────────────
+FROM composer:2 AS vendor
+WORKDIR /app
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction --no-scripts --prefer-dist --optimize-autoloader
+
+# ─── Stage 2: Frontend assets ───────────────────────────────────────
+FROM node:20-alpine AS frontend
+WORKDIR /app
+COPY package.json package-lock.json* ./
+RUN npm ci --prefer-offline --no-audit --no-fund
+COPY . .
+RUN npm run build
+
+# ─── Stage 3: Runner (FrankenPHP — modern, simpler) ─────────────────
+FROM dunglas/frankenphp:1-php8.3-alpine AS runner
+WORKDIR /app
+
+# PHP extensions Laravel commonly needs
+RUN install-php-extensions \
+        pdo_pgsql \
+        pdo_mysql \
+        redis \
+        intl \
+        zip \
+        gd \
+        bcmath \
+        pcntl \
+        opcache
+
+# Copy app + vendor + built assets
+COPY --from=vendor /app/vendor ./vendor
+COPY --from=frontend /app/public/build ./public/build
+COPY . .
+
+# Permissions
+RUN chown -R www-data:www-data storage bootstrap/cache
+
+# Laravel optimization
+RUN php artisan config:cache \
+    && php artisan route:cache \
+    && php artisan view:cache
+
+ENV SERVER_NAME=:80
+EXPOSE 80 443
+USER www-data
+
+CMD ["frankenphp", "run", "--config", "/etc/caddy/Caddyfile"]

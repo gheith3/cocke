@@ -24,6 +24,10 @@
 .idea/
 .fleet/
 
+# Project folders (keep AGENTS.md tracked)
+Projects/*
+!Projects/AGENTS.md
+
 
 
 
