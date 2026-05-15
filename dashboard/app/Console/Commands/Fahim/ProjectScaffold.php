@@ -287,6 +287,14 @@ MD;
         $statusLabel = $project->status?->getLabel() ?? (string) $project->status;
         $typeLabel   = $this->formatTypeLabel($project->type);
 
+        $links = array_filter([
+            "- [Dashboard](https://ai-sh.test/admin/projects/{$project->id})",
+            "- [Client Record](https://ai-sh.test/admin/clients/{$client->id})",
+            $project->repo_url       ? "- [Repository]({$project->repo_url})"       : null,
+            $project->staging_url    ? "- [Staging]({$project->staging_url})"       : null,
+            $project->production_url ? "- [Production]({$project->production_url})" : null,
+        ]);
+
         $lines = [
             "# {$project->name}",
             '',
@@ -296,10 +304,23 @@ MD;
             "**Type:** {$typeLabel}",
             '',
             '## Quick Links',
-            "- [Dashboard](https://ai-sh.test/admin/projects/{$project->id})",
-            "- [Client Record](https://ai-sh.test/admin/clients/{$client->id})",
+            ...$links,
             '',
-            '## Folder Structure',
+            '## Where to Find Documents',
+            '',
+            'All project documents, screenshots, designs, contracts, and assets',
+            'live in **MinIO** (the canonical artifact store).',
+            '',
+            "- **Dashboard upload:** https://ai-sh.test/admin/projects/{$project->id} → *Documents & Assets* tab",
+            "- **MinIO folder:** `fahim-projects/projects/{$slug}/`",
+            "- **List via MCP:** `list-assets-tool(id_or_slug: \"{$slug}\")`",
+            "- **Get URL via MCP:** `get-asset-url-tool(asset_id: \"...\")`",
+            '',
+            '> **Rule:** MinIO is the source of truth. This local `Projects/` folder',
+            '> is the **workspace** (git repo, Docker, agent scratch). Do NOT store',
+            '> deliverables here — upload them via the dashboard or `upload-asset-tool`.',
+            '',
+            '## Local Folder Structure',
             '',
             '```',
             'docs/          — PRD, tech-spec, design-brief, runbook, status',
@@ -309,8 +330,6 @@ MD;
             '```',
             '',
             '## Role Deliverable Map',
-            '',
-            'Each role drops artifacts in its canonical subfolder under `deliverables/`:',
             '',
         ];
 

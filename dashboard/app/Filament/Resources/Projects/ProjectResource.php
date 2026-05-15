@@ -52,6 +52,7 @@ class ProjectResource extends Resource
         return [
             RelationPages\ProjectOverviewPage::class,
             RelationPages\LiveActivityPage::class,
+            RelationManagers\DocumentsRelationManager::class,
             RelationManagers\TasksRelationManager::class,
             RelationManagers\MilestonesRelationManager::class,
             RelationManagers\DecisionsRelationManager::class,

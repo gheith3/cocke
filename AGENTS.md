@@ -237,7 +237,7 @@ Every new client project now starts in the **Filament dashboard** at
 When ANY agent in opencode sees a message of the form `Start project: <slug>`
 (or just a bare slug like `polyglot-language-school-website-marketing`),
 the orchestrator MUST use the **`fahim` MCP server** (registered in
-`opencode.json`, started via `php dashboard/artisan mcp:start fahim`):
+`opencode.json`, served at `https://ai-sh.test/mcp/fahim`):
 
 1. **Fetch the prepared prompt** (contains routing + git workflow + URLs):
    - MCP tool: `fahim.get-project-prompt-tool` with `{ "id_or_slug": "<slug>" }`
@@ -369,17 +369,27 @@ These automatically:
 3. Broadcast via Reverb on channel `project.{id}` (the dashboard's
    `LiveActivityPage` is subscribed and renders new events instantly).
 
-### Assets (MinIO)
+### Assets (MinIO) — Canonical Artifact Store
+- **MinIO is the source of truth** for every project document, screenshot,
+  design, contract, wireframe, video, and generated image. The local
+  `Projects/<slug>/` folder is the **workspace** (git repo, Docker, agent
+  scratch) — do NOT store deliverables there.
 - Disk name in Laravel: `minio` (bucket `fahim-projects`, public-read).
-- When a role generates an image/video/social post/wireframe, write it to:
+- When a role generates an asset, write it to:
   ```
   projects/{slug}/{role-slug}/{filename}
   ```
   and also create a row in `project_assets` with `kind` ∈
   `screenshot, design, logo, wireframe, mockup, social, video, document,
   generated_image, other`.
+- The dashboard **Documents & Assets** tab (on every project page) lets
+  non-technical users drag-drop PDFs, briefs, contracts, and references
+  directly into the same MinIO bucket. These are indexed in `project_assets`
+  and broadcast to the live feed the same way `upload-asset-tool` does.
 - The dashboard automatically surfaces all assets and the latest design
   screenshots in the project view.
+- To discover assets from an agent: `list-assets-tool(id_or_slug: "...")`
+- To resolve a URL: `get-asset-url-tool(asset_id: "...")` or `minio_key`
 
 ### Agent Status enum
 `draft → queued → planning → designing → building → testing → deploying →
