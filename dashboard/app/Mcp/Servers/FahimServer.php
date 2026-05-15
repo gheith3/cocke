@@ -10,6 +10,7 @@ use App\Mcp\Tools\CreateHandoffTool;
 use App\Mcp\Tools\CreateReviewTool;
 use App\Mcp\Tools\CreateTaskTool;
 use App\Mcp\Tools\CreateUpdateTool;
+use App\Mcp\Tools\DeleteAssetTool;
 use App\Mcp\Tools\EmitActivityTool;
 use App\Mcp\Tools\GetAssetUrlTool;
 use App\Mcp\Tools\GetMetricsTool;
@@ -28,6 +29,7 @@ use App\Mcp\Tools\PeekRoleQueueTool;
 use App\Mcp\Tools\ResumeProjectTool;
 use App\Mcp\Tools\SetProjectPhaseTool;
 use App\Mcp\Tools\UpdateTaskStatusTool;
+use App\Mcp\Tools\UploadAssetFromPathTool;
 use App\Mcp\Tools\UploadAssetTool;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Attributes\Instructions;
@@ -35,7 +37,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Attributes\Version;
 
 #[Name('Fahim Server')]
-#[Version('0.6.0')]
+#[Version('0.7.0')]
 #[Instructions(<<<'TXT'
 This is the Fahim AI-Led Software Company control plane.
 
@@ -83,8 +85,11 @@ Live state (Redis-backed, no separate redis MCP needed)
 Assets (MinIO-backed)
   - upload-asset-tool         : upload bytes (base64) to projects/<slug>/<role>/<file>,
                                 creates project_assets row + emits asset_uploaded
+  - upload-asset-from-path-tool : same as above but reads a local file path on the
+                                  agent runner. Preferred for files > ~1MB.
   - list-assets-tool          : list assets for a project (filter by kind / role)
   - get-asset-url-tool        : resolve public URL for an asset by id or minio_key
+  - delete-asset-tool         : remove an asset from MinIO and project_assets
 
 ## Mandatory workflow
 
@@ -168,8 +173,10 @@ class FahimServer extends Server
 
         // Assets (MinIO-backed)
         UploadAssetTool::class,
+        UploadAssetFromPathTool::class,
         ListAssetsTool::class,
         GetAssetUrlTool::class,
+        DeleteAssetTool::class,
     ];
 
     protected array $resources = [

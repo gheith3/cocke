@@ -329,8 +329,10 @@ The orchestrator MUST:
 | `get-metrics-tool` | All `fahim:metric:*` counters (filterable by prefix). |
 | `clear-project-redis-tool` | Namespace-safe Redis reset for one project (never touches role status / global metrics). |
 | `upload-asset-tool` | Upload bytes (base64) to MinIO for a project, create `project_assets` row, emit `asset_uploaded` event. |
+| `upload-asset-from-path-tool` | Same as `upload-asset-tool` but reads a local file path on the agent runner. **Preferred for files > ~1MB** — avoids base64 round-trip. |
 | `list-assets-tool` | List MinIO assets for a project (filter by kind or role). |
 | `get-asset-url-tool` | Resolve public URL for an asset by `asset_id` or `minio_key`. |
+| `delete-asset-tool` | Remove an asset from MinIO and the `project_assets` table by `asset_id` or `minio_key`. |
 
 > **Workflow rule:** every task lifecycle MUST be `create-task-tool` →
 > `update-task-status-tool` (in_progress) → `complete-task-tool`. Never silently
@@ -430,6 +432,9 @@ These automatically:
   screenshots in the project view.
 - To discover assets from an agent: `list-assets-tool(id_or_slug: "...")`
 - To resolve a URL: `get-asset-url-tool(asset_id: "...")` or `minio_key`
+- To upload bytes inline: `upload-asset-tool(content_base64: "...")`
+- To upload a local file (preferred for >1MB): `upload-asset-from-path-tool(local_path: "D:/.../foo.png")`
+- To remove an asset: `delete-asset-tool(asset_id: "...")` or `minio_key`
 
 ### Agent Status enum
 `draft → queued → planning → designing → building → testing → deploying →
