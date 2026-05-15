@@ -34,6 +34,8 @@ class CreateTaskTool extends Tool
             'priority'        => (string) $request->get('priority', 'normal'),
             'estimated_hours' => $request->get('estimated_hours') ? (float) $request->get('estimated_hours') : null,
             'deadline'        => $request->get('deadline') ? \Carbon\Carbon::parse((string) $request->get('deadline')) : null,
+            'update_id'       => $request->get('update_id') ? (string) $request->get('update_id') : null,
+            'parent_task_id'  => $request->get('parent_task_id') ? (string) $request->get('parent_task_id') : null,
         ]);
 
         return Response::structured([
@@ -45,7 +47,10 @@ class CreateTaskTool extends Tool
             'status'          => $task->status?->value,
             'priority'        => $task->priority?->value,
             'estimated_hours' => $task->estimated_hours,
-            'message'         => 'Task created. Observer has queued it for the owner role.',
+            'update_id'       => $task->update_id,
+            'parent_task_id'  => $task->parent_task_id,
+            'message'         => 'Task created. Observer has queued it for the owner role.'
+                . ($task->update_id ? ' Linked to ProjectUpdate ' . $task->update_id . '.' : ''),
         ]);
     }
 
@@ -61,6 +66,8 @@ class CreateTaskTool extends Tool
             'priority' => $schema->string()->description('Priority.')->enum(['critical', 'high', 'normal', 'low'])->default('normal'),
             'estimated_hours' => $schema->number()->description('Estimated hours to complete.'),
             'deadline' => $schema->string()->description('Deadline (ISO 8601 datetime).'),
+            'update_id' => $schema->string()->description('Optional UUID of the parent project_update this task implements. Set this when converting an owner update into tasks so the update is auto-marked done when all children complete.'),
+            'parent_task_id' => $schema->string()->description('Optional UUID of a parent task (for sub-task breakdowns).'),
         ];
     }
 }

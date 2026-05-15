@@ -5,9 +5,11 @@ namespace App\Mcp\Servers;
 use App\Mcp\Tools\ClearProjectRedisTool;
 use App\Mcp\Tools\CompleteMilestoneTool;
 use App\Mcp\Tools\CompleteTaskTool;
+use App\Mcp\Tools\ConvertUpdateToTasksTool;
 use App\Mcp\Tools\CreateHandoffTool;
 use App\Mcp\Tools\CreateReviewTool;
 use App\Mcp\Tools\CreateTaskTool;
+use App\Mcp\Tools\CreateUpdateTool;
 use App\Mcp\Tools\EmitActivityTool;
 use App\Mcp\Tools\GetAssetUrlTool;
 use App\Mcp\Tools\GetMetricsTool;
@@ -16,11 +18,14 @@ use App\Mcp\Tools\GetProjectPromptTool;
 use App\Mcp\Tools\GetProjectTool;
 use App\Mcp\Tools\GetRoleStatusTool;
 use App\Mcp\Tools\ListAssetsTool;
+use App\Mcp\Tools\ListPendingUpdatesTool;
 use App\Mcp\Tools\ListProjectsTool;
 use App\Mcp\Tools\ListRoleQueuesTool;
 use App\Mcp\Tools\ListTasksTool;
 use App\Mcp\Tools\LogDecisionTool;
+use App\Mcp\Tools\MarkUpdateDoneTool;
 use App\Mcp\Tools\PeekRoleQueueTool;
+use App\Mcp\Tools\ResumeProjectTool;
 use App\Mcp\Tools\SetProjectPhaseTool;
 use App\Mcp\Tools\UpdateTaskStatusTool;
 use App\Mcp\Tools\UploadAssetTool;
@@ -30,7 +35,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Attributes\Version;
 
 #[Name('Fahim Server')]
-#[Version('0.4.0')]
+#[Version('0.6.0')]
 #[Instructions(<<<'TXT'
 This is the Fahim AI-Led Software Company control plane.
 
@@ -45,7 +50,9 @@ Discovery
   - list-projects-tool        : enumerate projects (filter by status/client)
   - get-project-tool          : full intake JSON for a project
   - get-project-prompt-tool   : the orchestration prompt for this project
+  - resume-project-tool       : reconstruct full state after a crash/stop; returns resume_plan
   - list-tasks-tool           : tasks on a project (filter by status/role/priority)
+  - list-pending-updates-tool : OWNER FEEDBACK queue — must be checked on every Start/Resume
 
 Work tracking
   - create-task-tool          : add a new task to a project
@@ -55,6 +62,11 @@ Work tracking
   - create-review-tool        : record code/design/QA/security review verdict
   - log-decision-tool         : architecture/business decision with rationale
   - complete-milestone-tool   : mark a milestone done (creates it if missing)
+
+Owner feedback loop (post-launch and in-flight)
+  - create-update-tool        : log owner feedback / change request on a project
+  - convert-update-to-tasks-tool : PM splits an update into 1..N linked tasks
+  - mark-update-done-tool     : manually flip an update to done / deferred / cancelled
 
 Orchestration
   - set-project-phase-tool    : advance phase + role + agent_status atomically
@@ -77,7 +89,16 @@ Assets (MinIO-backed)
 ## Mandatory workflow
 
 1. "Start project: <slug>"
+   → list-pending-updates-tool (check for owner feedback FIRST)
    → get-project-prompt-tool → get-project-tool → set-project-phase-tool(planning)
+   If updates exist, route them to @Project-Manager who calls
+   convert-update-to-tasks-tool BEFORE starting normal kickoff.
+
+1b. "Resume project: <slug>" (after a crash, restart, or new session)
+   → list-pending-updates-tool (always check for owner feedback FIRST)
+   → resume-project-tool — returns current phase/role, open tasks, pending handoffs,
+     last 20 activity events, milestone progress, and a concrete resume_plan to execute.
+     Pending updates go to the TOP of the plan (P0 — they're owner requests).
 
 2. Picking up a task
    → update-task-status-tool(status=in_progress) → emit-activity-tool(task_started)
@@ -115,7 +136,9 @@ class FahimServer extends Server
         ListProjectsTool::class,
         GetProjectTool::class,
         GetProjectPromptTool::class,
+        ResumeProjectTool::class,
         ListTasksTool::class,
+        ListPendingUpdatesTool::class,
 
         // Work tracking
         CreateTaskTool::class,
@@ -125,6 +148,11 @@ class FahimServer extends Server
         CreateReviewTool::class,
         LogDecisionTool::class,
         CompleteMilestoneTool::class,
+
+        // Owner feedback loop
+        CreateUpdateTool::class,
+        ConvertUpdateToTasksTool::class,
+        MarkUpdateDoneTool::class,
 
         // Orchestration
         SetProjectPhaseTool::class,

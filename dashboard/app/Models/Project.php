@@ -211,6 +211,11 @@ PROMPT;
         return $this->hasMany(Decision::class);
     }
 
+    public function updates(): HasMany
+    {
+        return $this->hasMany(ProjectUpdate::class);
+    }
+
     public function timeLogs(): HasMany
     {
         return $this->hasMany(TimeLog::class);

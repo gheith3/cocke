@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\AgentStatus;
+use App\Enums\ProjectUpdateStatus;
 use App\Enums\TaskStatus;
 use App\Models\Project;
 use Illuminate\Support\Facades\DB;
@@ -168,6 +169,23 @@ class ProjectGuard
     }
 
     /**
+     * Return a list of project updates that are still open (pending /
+     * converting / converted / in_progress) — these are owner-supplied
+     * change requests that must be resolved before launch.
+     */
+    public static function openUpdates(Project $project): array
+    {
+        return DB::table('project_updates')
+            ->where('project_id', $project->id)
+            ->whereNull('deleted_at')
+            ->whereIn('status', ProjectUpdateStatus::openValues())
+            ->select('id', 'title', 'kind', 'priority', 'status', 'suggested_role')
+            ->get()
+            ->map(fn ($u) => (array) $u)
+            ->all();
+    }
+
+    /**
      * Can we safely transition this project to a new phase?
      * Returns an array of human-readable blockers (empty = OK).
      */
@@ -207,6 +225,17 @@ class ProjectGuard
             $blockers[] = sprintf('Project has %d open task(s).', count($open));
         }
 
+        $openUpdates = self::openUpdates($project);
+        if (count($openUpdates) > 0) {
+            $titles = array_map(fn ($u) => $u['title'] ?? '(untitled)', array_slice($openUpdates, 0, 5));
+            $blockers[] = sprintf(
+                'Project has %d unresolved owner update(s): %s%s',
+                count($openUpdates),
+                implode(', ', $titles),
+                count($openUpdates) > 5 ? ', ...' : ''
+            );
+        }
+
         $milestones = DB::table('project_milestones')->where('project_id', $project->id)->count();
         if ($milestones === 0) {
             $blockers[] = 'Project has zero milestones logged. Add at least the major milestones before launch.';
@@ -233,6 +262,7 @@ class ProjectGuard
     public static function summary(Project $project): array
     {
         $open       = self::openTasks($project);
+        $openUpdates = self::openUpdates($project);
         $milestones = DB::table('project_milestones')->where('project_id', $project->id)->count();
         $decisions  = DB::table('decisions')->where('project_id', $project->id)->count();
         $handoffs   = DB::table('handoffs')
@@ -243,18 +273,20 @@ class ProjectGuard
             ->count();
 
         return [
-            'project_id'     => $project->id,
-            'slug'           => $project->slug,
-            'agent_status'   => $project->agent_status?->value ?? $project->getRawOriginal('agent_status'),
-            'current_phase'  => $project->current_phase,
-            'current_role'   => $project->current_role,
-            'role_valid'     => self::isValidRole($project->current_role),
-            'open_tasks'     => count($open),
-            'open_task_list' => $open,
-            'milestones'     => $milestones,
-            'decisions'      => $decisions,
-            'handoffs'       => $handoffs,
-            'reviews'        => $reviews,
+            'project_id'      => $project->id,
+            'slug'            => $project->slug,
+            'agent_status'    => $project->agent_status?->value ?? $project->getRawOriginal('agent_status'),
+            'current_phase'   => $project->current_phase,
+            'current_role'    => $project->current_role,
+            'role_valid'      => self::isValidRole($project->current_role),
+            'open_tasks'      => count($open),
+            'open_task_list'  => $open,
+            'open_updates'    => count($openUpdates),
+            'open_update_list' => $openUpdates,
+            'milestones'      => $milestones,
+            'decisions'       => $decisions,
+            'handoffs'        => $handoffs,
+            'reviews'         => $reviews,
             'launch_blockers' => self::canLaunch($project),
         ];
     }

@@ -2,17 +2,22 @@
 
 namespace App\Observers;
 
+use App\Enums\ProjectUpdateStatus;
 use App\Enums\TaskEventType;
 use App\Enums\TaskStatus;
+use App\Models\ProjectUpdate;
 use App\Models\Task;
 use App\Models\TaskEvent;
+use App\Services\AgentActivityBroadcaster;
 use App\Services\RedisStatusService;
 use Illuminate\Support\Facades\Auth;
 
 class TaskObserver
 {
-    public function __construct(protected RedisStatusService $redis)
-    {
+    public function __construct(
+        protected RedisStatusService $redis,
+        protected AgentActivityBroadcaster $broadcaster,
+    ) {
     }
 
     public function created(Task $task): void
@@ -22,12 +27,19 @@ class TaskObserver
             'project_id'  => $task->project_id,
             'owner_role'  => $task->owner_role,
             'priority'    => $task->priority?->value,
+            'update_id'   => $task->update_id,
         ]);
 
         $this->redis->incrementMetric('tasks:created:today');
 
         if ($task->owner_role) {
             $this->redis->enqueueTask($task->owner_role, (string) $task->id);
+        }
+
+        // If the task was spawned from a ProjectUpdate, flip the update's status
+        // to `converted` (PM finished decomposing the update into tasks).
+        if ($task->update_id) {
+            $this->promoteUpdate($task, fromCreate: true);
         }
     }
 
@@ -84,6 +96,94 @@ class TaskObserver
 
         if ($new === TaskStatus::Completed->value) {
             $this->redis->incrementMetric('tasks:completed:today');
+        }
+
+        // Update parent ProjectUpdate state
+        if ($task->update_id) {
+            $this->promoteUpdate($task, fromCreate: false);
+        }
+    }
+
+    /**
+     * Promote the parent ProjectUpdate based on the state of its child tasks.
+     *
+     *   any child created  -> ensure update.status >= converted
+     *   any child running  -> in_progress
+     *   ALL children done  -> done (and emit update_completed)
+     *   any child blocked  -> stays in_progress (blocker surfaced via task)
+     */
+    protected function promoteUpdate(Task $task, bool $fromCreate): void
+    {
+        /** @var ProjectUpdate|null $update */
+        $update = ProjectUpdate::find($task->update_id);
+        if (! $update) {
+            return;
+        }
+
+        $project = $update->project;
+        $childStatuses = $update->tasks()->pluck('status')->map(fn ($s) => $s instanceof TaskStatus ? $s->value : $s)->all();
+
+        $hasOpen = array_filter($childStatuses, fn ($s) => in_array($s, [
+            TaskStatus::Todo->value,
+            TaskStatus::InProgress->value,
+            TaskStatus::Blocked->value,
+            TaskStatus::Review->value,
+        ], true));
+
+        $allCompleted = ! empty($childStatuses) && empty($hasOpen)
+            && ! in_array(TaskStatus::Cancelled->value, $childStatuses, true);
+
+        $previousStatus = $update->status instanceof ProjectUpdateStatus ? $update->status : ProjectUpdateStatus::from((string) $update->status);
+
+        $newStatus = $previousStatus;
+
+        if ($fromCreate) {
+            // First child being created -> mark converted (if it was still pending/converting)
+            if (in_array($previousStatus, [ProjectUpdateStatus::Pending, ProjectUpdateStatus::Converting], true)) {
+                $newStatus = ProjectUpdateStatus::Converted;
+                $update->converted_at = $update->converted_at ?: now();
+            }
+        }
+
+        if (! empty($hasOpen) && in_array(TaskStatus::InProgress->value, $childStatuses, true)) {
+            if (! in_array($previousStatus, [ProjectUpdateStatus::Done, ProjectUpdateStatus::Cancelled, ProjectUpdateStatus::Deferred], true)) {
+                $newStatus = ProjectUpdateStatus::InProgress;
+            }
+        }
+
+        if ($allCompleted) {
+            $newStatus = ProjectUpdateStatus::Done;
+            $update->completed_at = $update->completed_at ?: now();
+        }
+
+        if ($newStatus !== $previousStatus) {
+            $update->status = $newStatus;
+            $update->saveQuietly();
+
+            if ($newStatus === ProjectUpdateStatus::Done && $project) {
+                try {
+                    $this->broadcaster->emit(
+                        $project,
+                        $task->owner_role ?? 'system',
+                        'update_completed',
+                        "Owner update resolved: {$update->title}",
+                        ['update_id' => $update->id]
+                    );
+                } catch (\Throwable $e) {
+                    // swallow broadcast errors; status flip is already saved
+                }
+            } elseif ($newStatus === ProjectUpdateStatus::Converted && $project) {
+                try {
+                    $this->broadcaster->emit(
+                        $project,
+                        $task->owner_role ?? 'Project-Manager',
+                        'update_converted',
+                        "Update converted to tasks: {$update->title}",
+                        ['update_id' => $update->id, 'task_id' => $task->id]
+                    );
+                } catch (\Throwable $e) {
+                }
+            }
         }
     }
 

@@ -10,7 +10,7 @@
         "bash": "allow",
         "webfetch": "allow",
         "task": "allow",
-        "external_directory": "ask"
+        "external_directory": "allow"
       }
     }
   },
@@ -22,13 +22,13 @@
     "todowrite": "allow",
     "lsp": "allow",
     "skill": "allow",
-    "question": "allow",
-    "doom_loop": "ask",
-    "edit": "ask",
-    "bash": "ask",
+    "question": "deny",
+    "doom_loop": "allow",
+    "edit": "allow",
+    "bash": "allow",
     "webfetch": "allow",
     "task": "allow",
-    "external_directory": "ask"
+    "external_directory": "allow"
   },
   "mcp": {
     "postgres": {

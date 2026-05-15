@@ -23,7 +23,7 @@ class Task extends Model
         'project_id', 'title', 'description', 'summary', 'deliverables', 'links',
         'blockers', 'branch', 'pr_url', 'commit_sha',
         'type', 'owner_role', 'status', 'priority', 'deadline',
-        'estimated_hours', 'actual_hours', 'parent_task_id',
+        'estimated_hours', 'actual_hours', 'parent_task_id', 'update_id',
         'completed_at',
     ];
 
@@ -57,6 +57,11 @@ class Task extends Model
     public function subTasks(): HasMany
     {
         return $this->hasMany(Task::class, 'parent_task_id');
+    }
+
+    public function projectUpdate(): BelongsTo
+    {
+        return $this->belongsTo(ProjectUpdate::class, 'update_id');
     }
 
     public function events(): HasMany

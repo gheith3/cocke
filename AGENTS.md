@@ -265,6 +265,41 @@ the orchestrator MUST use the **`fahim` MCP server** (registered in
 6. **Log every meaningful event** via the `fahim.emit-activity-tool` MCP
    tool (or, from PHP, the `AgentActivityBroadcaster` service).
 
+### Project Resume Trigger (CRITICAL — sessions are stateless)
+
+When ANY agent session crashes, times out, or the human closes opencode mid-flight,
+the next session starts cold. To pick up exactly where work stopped, type:
+
+```
+Resume project: <slug>
+```
+
+The orchestrator MUST:
+
+1. **Reconstruct state** via the MCP tool:
+   - `fahim.resume-project-tool` with `{ "id_or_slug": "<slug>", "activity_limit": 30 }`
+
+   This returns: current `agent_status`/`current_phase`/`current_role`, all open
+   tasks (in_progress + blocked + pending), pending handoffs, last 30 activity
+   events, recent decisions, milestones, the Redis hot-state hash, and a concrete
+   ordered `resume_plan`.
+
+2. **Emit a session-resumed activity event** so the live dashboard reflects you're back.
+
+3. **Execute the `resume_plan` in priority order** (the tool already sorts them):
+   - **P0 unblock_task** — resolve blockers via handoff to the right role
+   - **P1 accept_handoff** — delegate pending handoffs to the receiving role
+   - **P2 resume_in_progress_task** — re-delegate in-flight tasks to their owner_role
+     with full context (recent activity, branch name, PR URL)
+   - **P3 start_pending_task** — only after P0/P1/P2 are moving
+
+4. **NEVER restart completed work.** Trust `task_counts.completed` and read each
+   task's `summary`, `deliverables`, and `pr_url` to know what already shipped.
+
+5. **Implicit resume:** any new opencode session that finds a project in
+   `agent_status IN (planning, designing, building, testing, deploying)` should
+   treat the human's message as an implicit resume — do NOT restart from scratch.
+
 ### Available Fahim MCP Tools
 
 | Tool name | Purpose |
@@ -272,8 +307,13 @@ the orchestrator MUST use the **`fahim` MCP server** (registered in
 | `list-projects-tool` | Discover projects, filter by `agent_status` or client. |
 | `get-project-tool` | Full intake JSON for a project (overview, goals, URLs, assets). |
 | `get-project-prompt-tool` | The stored orchestration prompt (pass `regenerate:true` to rebuild). |
+| `resume-project-tool` | **Resume after crash/stop.** Reconstructs full project state (open tasks, pending handoffs, recent activity, milestones, Redis hot state) and returns an ordered `resume_plan` (P0 unblock → P1 accept handoffs → P2 resume in_progress → P3 start pending). |
 | `list-tasks-tool` | List tasks for a project (filter by status / owner_role / priority). |
-| `create-task-tool` | **Create** a new task with title, owner_role, priority, type, estimate. |
+| `list-pending-updates-tool` | **OWNER FEEDBACK QUEUE.** Lists `project_updates` rows (owner-supplied change requests). Orchestrator MUST call this first on every Start/Resume. |
+| `create-update-tool` | Log a new owner update / change request on a project (dashboard does this automatically). Auto-suggests owner role from `kind`. |
+| `convert-update-to-tasks-tool` | **@Project-Manager** splits an update into 1..N tasks. Each task is linked to the update via `update_id`; observer auto-promotes update status as children progress. |
+| `mark-update-done-tool` | Manually mark an update `done` / `deferred` / `cancelled` with resolution notes. |
+| `create-task-tool` | **Create** a new task with title, owner_role, priority, type, estimate. Pass `update_id` when the task implements an owner update. |
 | `update-task-status-tool` | Update task status / owner / actual_hours — `TaskObserver` auto-writes events. |
 | `complete-task-tool` | **MANDATORY way to finish work.** Captures summary, deliverables, links, branch, PR URL, commit SHA. Use this instead of update-task-status when status would become `completed`. |
 | `create-handoff-tool` | Explicit hand-off between roles with context + expected_deliverable. Reassigns task owner. |
