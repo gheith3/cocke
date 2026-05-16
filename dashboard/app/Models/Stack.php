@@ -26,11 +26,6 @@ class Stack extends Model
         'template_repo_url',
         'template_repo_branch',
         'template_repo_subpath',
-        'default_dependencies',
-        'default_env_vars',
-        'default_ports',
-        'dockerfile_template',
-        'ci_template',
         'metadata',
         'is_active',
         'icon',
@@ -40,13 +35,8 @@ class Stack extends Model
     protected function casts(): array
     {
         return [
-            'default_dependencies' => 'array',
-            'default_env_vars'     => 'array',
-            'default_ports'        => 'array',
-            'dockerfile_template'  => 'array',
-            'ci_template'          => 'array',
-            'metadata'             => 'array',
-            'is_active'            => 'boolean',
+            'metadata'  => 'array',
+            'is_active' => 'boolean',
         ];
     }
 

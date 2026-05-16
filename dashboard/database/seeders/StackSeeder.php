@@ -10,10 +10,6 @@ class StackSeeder extends Seeder
 {
     public function run(): void
     {
-        // ============================================================
-        // STACKS
-        // ============================================================
-
         $stacks = [
             [
                 'slug'                => 'laravel-filament',
@@ -26,34 +22,6 @@ class StackSeeder extends Seeder
                 'instructions_file'   => null,
                 'template_repo_url'   => 'https://github.com/CHANGE_ME/api-dashboard-laravel',
                 'template_repo_branch' => 'main',
-                'default_dependencies' => [
-                    'laravel/framework:^11.0',
-                    'filament/filament:^3.0',
-                    'laravel/sanctum:^4.0',
-                    'spatie/laravel-permission:^6.0',
-                    'laravel/pulse',
-                ],
-                'default_env_vars'    => [
-                    ['name' => 'APP_NAME', 'default' => 'Laravel', 'required' => true, 'description' => 'Application name'],
-                    ['name' => 'APP_ENV', 'default' => 'local', 'required' => true, 'description' => 'Environment'],
-                    ['name' => 'APP_KEY', 'default' => '', 'required' => true, 'description' => 'Encryption key (auto-generated)'],
-                    ['name' => 'APP_URL', 'default' => 'http://localhost', 'required' => true, 'description' => 'App URL'],
-                    ['name' => 'DB_CONNECTION', 'default' => 'pgsql', 'required' => true, 'description' => 'Database driver'],
-                    ['name' => 'DB_HOST', 'default' => 'postgres', 'required' => true, 'description' => 'Database host'],
-                    ['name' => 'DB_PORT', 'default' => '5432', 'required' => true, 'description' => 'Database port'],
-                    ['name' => 'DB_DATABASE', 'default' => 'laravel', 'required' => true, 'description' => 'Database name'],
-                    ['name' => 'DB_USERNAME', 'default' => 'postgres', 'required' => true, 'description' => 'Database user'],
-                    ['name' => 'DB_PASSWORD', 'default' => 'secret', 'required' => true, 'description' => 'Database password'],
-                    ['name' => 'REDIS_HOST', 'default' => 'redis', 'required' => true, 'description' => 'Redis host'],
-                    ['name' => 'REDIS_PORT', 'default' => '6379', 'required' => true, 'description' => 'Redis port'],
-                    ['name' => 'MINIO_ENDPOINT', 'default' => 'http://minio:9000', 'required' => false, 'description' => 'MinIO endpoint'],
-                ],
-                'default_ports'       => [
-                    ['name' => 'web', 'port' => 8000],
-                    ['name' => 'vite', 'port' => 5173],
-                ],
-                'dockerfile_template' => ['template' => 'Templates/Dockerfile.laravel'],
-                'ci_template'         => ['template' => 'Templates/github-workflows/ci.laravel.yml'],
                 'icon'                => 'heroicon-o-server-stack',
                 'color'               => 'indigo',
             ],
@@ -68,25 +36,6 @@ class StackSeeder extends Seeder
                 'instructions_file'   => null,
                 'template_repo_url'   => 'https://github.com/CHANGE_ME/web-nextjs',
                 'template_repo_branch' => 'main',
-                'default_dependencies' => [
-                    'next@14',
-                    'react@18',
-                    'typescript',
-                    'tailwindcss',
-                    '@shadcn/ui',
-                    'next-auth',
-                ],
-                'default_env_vars'    => [
-                    ['name' => 'NEXT_PUBLIC_APP_URL', 'default' => 'http://localhost:3000', 'required' => true, 'description' => 'App URL'],
-                    ['name' => 'DATABASE_URL', 'default' => 'postgresql://postgres:secret@localhost:5432/nextjs', 'required' => true, 'description' => 'Database connection string'],
-                    ['name' => 'NEXTAUTH_SECRET', 'default' => '', 'required' => true, 'description' => 'NextAuth secret'],
-                    ['name' => 'NEXTAUTH_URL', 'default' => 'http://localhost:3000', 'required' => true, 'description' => 'NextAuth URL'],
-                ],
-                'default_ports'       => [
-                    ['name' => 'web', 'port' => 3000],
-                ],
-                'dockerfile_template' => ['template' => 'Templates/Dockerfile.nextjs'],
-                'ci_template'         => ['template' => 'Templates/github-workflows/ci.nextjs.yml'],
                 'icon'                => 'heroicon-o-globe-alt',
                 'color'               => 'success',
             ],
@@ -101,20 +50,6 @@ class StackSeeder extends Seeder
                 'instructions_file'   => null,
                 'template_repo_url'   => 'https://github.com/CHANGE_ME/mobile-flutter',
                 'template_repo_branch' => 'main',
-                'default_dependencies' => [
-                    'flutter_bloc',
-                    'dio',
-                    'get_it',
-                    'shared_preferences',
-                    'flutter_secure_storage',
-                ],
-                'default_env_vars'    => [
-                    ['name' => 'API_BASE_URL', 'default' => 'http://localhost:8000/api', 'required' => true, 'description' => 'Backend API base URL'],
-                    ['name' => 'APP_NAME', 'default' => 'FlutterApp', 'required' => true, 'description' => 'App display name'],
-                ],
-                'default_ports'       => [],
-                'dockerfile_template' => null,
-                'ci_template'         => ['template' => 'Templates/github-workflows/ci.flutter.yml'],
                 'icon'                => 'heroicon-o-device-phone-mobile',
                 'color'               => 'warning',
             ],
@@ -129,23 +64,6 @@ class StackSeeder extends Seeder
                 'instructions_file'   => null,
                 'template_repo_url'   => 'https://github.com/CHANGE_ME/mobile-react-native-expo',
                 'template_repo_branch' => 'main',
-                'default_dependencies' => [
-                    'expo',
-                    'react-native',
-                    '@react-navigation/native',
-                    'react-native-screens',
-                    'react-native-safe-area-context',
-                    'expo-secure-store',
-                ],
-                'default_env_vars'    => [
-                    ['name' => 'EXPO_PUBLIC_API_URL', 'default' => 'http://localhost:8000/api', 'required' => true, 'description' => 'Backend API URL'],
-                    ['name' => 'EXPO_PUBLIC_APP_NAME', 'default' => 'MyApp', 'required' => true, 'description' => 'App name'],
-                ],
-                'default_ports'       => [
-                    ['name' => 'metro', 'port' => 8081],
-                ],
-                'dockerfile_template' => null,
-                'ci_template'         => ['template' => 'Templates/github-workflows/ci.react-native.yml'],
                 'icon'                => 'heroicon-o-device-phone-mobile',
                 'color'               => 'warning',
             ],
@@ -160,24 +78,6 @@ class StackSeeder extends Seeder
                 'instructions_file'   => null,
                 'template_repo_url'   => 'https://github.com/CHANGE_ME/api-dotnet-core',
                 'template_repo_branch' => 'main',
-                'default_dependencies' => [
-                    'Microsoft.AspNetCore.Authentication.JwtBearer',
-                    'Microsoft.EntityFrameworkCore',
-                    'Npgsql.EntityFrameworkCore.PostgreSQL',
-                    'AutoMapper',
-                    'FluentValidation',
-                ],
-                'default_env_vars'    => [
-                    ['name' => 'ASPNETCORE_ENVIRONMENT', 'default' => 'Development', 'required' => true, 'description' => 'Environment'],
-                    ['name' => 'ConnectionStrings__DefaultConnection', 'default' => 'Host=postgres;Port=5432;Database=dotnet;Username=postgres;Password=secret', 'required' => true, 'description' => 'Database connection string'],
-                    ['name' => 'JWT__Secret', 'default' => '', 'required' => true, 'description' => 'JWT signing secret'],
-                ],
-                'default_ports'       => [
-                    ['name' => 'web', 'port' => 5000],
-                    ['name' => 'https', 'port' => 5001],
-                ],
-                'dockerfile_template' => ['template' => 'Templates/Dockerfile.dotnet'],
-                'ci_template'         => ['template' => 'Templates/github-workflows/ci.dotnet.yml'],
                 'icon'                => 'heroicon-o-server-stack',
                 'color'               => 'info',
             ],
@@ -192,25 +92,6 @@ class StackSeeder extends Seeder
                 'instructions_file'   => null,
                 'template_repo_url'   => 'https://github.com/CHANGE_ME/api-fastapi',
                 'template_repo_branch' => 'main',
-                'default_dependencies' => [
-                    'fastapi',
-                    'uvicorn[standard]',
-                    'sqlalchemy',
-                    'alembic',
-                    'pydantic',
-                    'python-jose[cryptography]',
-                    'passlib[bcrypt]',
-                ],
-                'default_env_vars'    => [
-                    ['name' => 'DATABASE_URL', 'default' => 'postgresql://postgres:secret@postgres:5432/fastapi', 'required' => true, 'description' => 'Database URL'],
-                    ['name' => 'SECRET_KEY', 'default' => '', 'required' => true, 'description' => 'App secret key'],
-                    ['name' => 'REDIS_URL', 'default' => 'redis://redis:6379/0', 'required' => false, 'description' => 'Redis URL'],
-                ],
-                'default_ports'       => [
-                    ['name' => 'web', 'port' => 8000],
-                ],
-                'dockerfile_template' => ['template' => 'Templates/Dockerfile.fastapi'],
-                'ci_template'         => ['template' => 'Templates/github-workflows/ci.fastapi.yml'],
                 'icon'                => 'heroicon-o-server-stack',
                 'color'               => 'info',
             ],
@@ -225,26 +106,6 @@ class StackSeeder extends Seeder
                 'instructions_file'   => null,
                 'template_repo_url'   => 'https://github.com/CHANGE_ME/api-nestjs',
                 'template_repo_branch' => 'main',
-                'default_dependencies' => [
-                    '@nestjs/core',
-                    '@nestjs/platform-express',
-                    '@nestjs/typeorm',
-                    'typeorm',
-                    'pg',
-                    '@nestjs/jwt',
-                    '@nestjs/passport',
-                    'passport-jwt',
-                ],
-                'default_env_vars'    => [
-                    ['name' => 'DATABASE_URL', 'default' => 'postgresql://postgres:secret@postgres:5432/nestjs', 'required' => true, 'description' => 'Database URL'],
-                    ['name' => 'JWT_SECRET', 'default' => '', 'required' => true, 'description' => 'JWT secret'],
-                    ['name' => 'PORT', 'default' => '3000', 'required' => true, 'description' => 'Server port'],
-                ],
-                'default_ports'       => [
-                    ['name' => 'web', 'port' => 3000],
-                ],
-                'dockerfile_template' => ['template' => 'Templates/Dockerfile.nestjs'],
-                'ci_template'         => ['template' => 'Templates/github-workflows/ci.nestjs.yml'],
                 'icon'                => 'heroicon-o-server-stack',
                 'color'               => 'info',
             ],
@@ -259,21 +120,6 @@ class StackSeeder extends Seeder
                 'instructions_file'   => null,
                 'template_repo_url'   => 'https://github.com/CHANGE_ME/web-vue-nuxt',
                 'template_repo_branch' => 'main',
-                'default_dependencies' => [
-                    'nuxt',
-                    'vue',
-                    '@nuxtjs/tailwindcss',
-                    'pinia',
-                    '@vueuse/nuxt',
-                ],
-                'default_env_vars'    => [
-                    ['name' => 'NUXT_PUBLIC_API_BASE', 'default' => 'http://localhost:8000/api', 'required' => true, 'description' => 'API base URL'],
-                ],
-                'default_ports'       => [
-                    ['name' => 'web', 'port' => 3000],
-                ],
-                'dockerfile_template' => ['template' => 'Templates/Dockerfile.nuxt'],
-                'ci_template'         => ['template' => 'Templates/github-workflows/ci.nuxt.yml'],
                 'icon'                => 'heroicon-o-globe-alt',
                 'color'               => 'success',
             ],
@@ -284,7 +130,7 @@ class StackSeeder extends Seeder
         }
 
         // ============================================================
-        // INFRASTRUCTURE COMPONENTS
+        // INFRASTRUCTURE COMPONENTS (unchanged)
         // ============================================================
 
         $infra = [

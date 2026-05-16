@@ -3,9 +3,7 @@
 namespace App\Filament\Resources\Stacks\Schemas;
 
 use App\Enums\StackCategory;
-use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -121,53 +119,6 @@ class StackForm
                             ->rows(4)
                             ->columnSpanFull()
                             ->helperText('When and why to use this stack. Strengths and tradeoffs.'),
-                    ]),
-
-                Section::make('Default Dependencies')
-                    ->description('Packages installed by default when scaffolding a new project.')
-                    ->icon('heroicon-o-puzzle-piece')
-                    ->collapsible()
-                    ->schema([
-                        TagsInput::make('default_dependencies')
-                            ->placeholder('e.g. laravel/framework:^11.0')
-                            ->columnSpanFull(),
-                    ]),
-
-                Section::make('Environment Variables')
-                    ->description('Default env vars agents should add to .env.example.')
-                    ->icon('heroicon-o-variable')
-                    ->collapsible()
-                    ->collapsed()
-                    ->schema([
-                        Repeater::make('default_env_vars')
-                            ->schema([
-                                TextInput::make('name')->required()->placeholder('APP_KEY'),
-                                TextInput::make('default')->placeholder('value'),
-                                Toggle::make('required')->default(true)->inline(false),
-                                TextInput::make('description')->placeholder('What this var controls'),
-                            ])
-                            ->columns(4)
-                            ->defaultItems(0)
-                            ->collapsible()
-                            ->itemLabel(fn (array $state): ?string => $state['name'] ?? null)
-                            ->columnSpanFull(),
-                    ]),
-
-                Section::make('Ports')
-                    ->description('Default ports exposed by this stack.')
-                    ->icon('heroicon-o-signal')
-                    ->collapsible()
-                    ->collapsed()
-                    ->schema([
-                        Repeater::make('default_ports')
-                            ->schema([
-                                TextInput::make('name')->required()->placeholder('web'),
-                                TextInput::make('port')->required()->numeric()->placeholder('8000'),
-                            ])
-                            ->columns(2)
-                            ->defaultItems(0)
-                            ->itemLabel(fn (array $state): ?string => isset($state['name'], $state['port']) ? "{$state['name']}: {$state['port']}" : null)
-                            ->columnSpanFull(),
                     ]),
 
                 Section::make('Display')

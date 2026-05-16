@@ -114,19 +114,13 @@ class ProjectScaffoldService
             $report['files_created'][] = $composePath;
         }
 
-        // ── 3. Write unified .env.example ────────────────────────────
-        $unifiedEnvPath = $this->writeUnifiedEnvExample($project, $base);
-        if ($unifiedEnvPath) {
-            $report['files_created'][] = $unifiedEnvPath;
-        }
-
-        // ── 4. Write project stack summary doc ───────────────────────
+        // ── 3. Write project stack summary doc ───────────────────────
         $summaryPath = $this->writeStackSummary($project, $base);
         if ($summaryPath) {
             $report['files_created'][] = $summaryPath;
         }
 
-        // ── 5. Emit activity ─────────────────────────────────────────
+        // ── 4. Emit activity ─────────────────────────────────────────
         $this->broadcaster->chat(
             $project,
             'DevOps-Engineer',
@@ -211,7 +205,6 @@ class ProjectScaffoldService
                         'dockerfile' => 'Dockerfile',
                     ],
                     'container_name' => "{$project->slug}-{$svcName}",
-                    'ports' => collect($stack->default_ports ?? [])->map(fn ($p) => "{$p['port']}:{$p['port']}")->all(),
                     'volumes' => ["./{$context}:/app"],
                     'depends_on' => [],
                 ];
@@ -283,47 +276,6 @@ class ProjectScaffoldService
         $dest = "{$base}/infra/docker-compose.yml";
         $this->fs->ensureDirectoryExists(dirname($dest));
         File::put($dest, $yaml);
-        return $dest;
-    }
-
-    // ── Unified .env.example ───────────────────────────────────────
-
-    private function writeUnifiedEnvExample(Project $project, string $base): ?string
-    {
-        $lines = ["# {$project->name}", '# Unified environment variables', ''];
-
-        foreach ($project->projectStacks as $assignment) {
-            $stack = $assignment->stack;
-            if (! $stack) continue;
-
-            $lines[] = "# === {$stack->name} ({$assignment->component_name}) ===";
-            foreach ($stack->default_env_vars ?? [] as $var) {
-                $name = $var['name'] ?? '';
-                $default = $var['default'] ?? '';
-                $desc = $var['description'] ?? '';
-                if ($desc) $lines[] = "# {$desc}";
-                $lines[] = "{$name}={$default}";
-            }
-            $lines[] = '';
-        }
-
-        foreach ($project->projectInfrastructure as $assignment) {
-            $comp = $assignment->infrastructureComponent;
-            if (! $comp) continue;
-
-            $lines[] = "# === {$comp->name} ===";
-            foreach ($comp->default_env_vars ?? [] as $var) {
-                $name = $var['name'] ?? '';
-                $default = $var['default'] ?? '';
-                $desc = $var['description'] ?? '';
-                if ($desc) $lines[] = "# {$desc}";
-                $lines[] = "{$name}={$default}";
-            }
-            $lines[] = '';
-        }
-
-        $dest = "{$base}/.env.example";
-        File::put($dest, implode("\n", $lines));
         return $dest;
     }
 
