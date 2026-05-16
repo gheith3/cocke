@@ -122,7 +122,10 @@ class HandoffsRelationManager extends RelationManager
             ->filters([
                 SelectFilter::make('status')
                     ->options(HandoffStatus::options())
-                    ->multiple(),
+                    ->multiple()
+                    ->query(fn ($query, array $data) => blank($data['values'])
+                        ? $query
+                        : $query->whereIn('handoffs.status', $data['values'])),
             ])
             ->headerActions([])
             ->recordActions([

@@ -4,6 +4,9 @@ namespace App\Filament\Resources\Projects\Schemas;
 
 use App\Enums\Priority;
 use App\Enums\ProjectType;
+use App\Enums\StackCategory;
+use App\Models\InfrastructureComponent;
+use App\Models\Stack;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
@@ -98,15 +101,131 @@ class ProjectForm
                     ]),
 
                 Section::make('Tech Stack')
+                    ->description('Pick the stacks that make up this product. Each stack becomes a scaffolded component (API, dashboard, mobile app, etc.).')
                     ->icon('heroicon-o-cpu-chip')
                     ->collapsible()
                     ->schema([
-                        TagsInput::make('tech_stack')
-                            ->placeholder('e.g. Next.js, Laravel, PostgreSQL')
+                        Repeater::make('projectStacks')
+                            ->label('Product Components')
+                            ->relationship('projectStacks')
+                            ->schema([
+                                Select::make('stack_id')
+                                    ->label('Stack')
+                                    ->relationship(
+                                        'stack',
+                                        'name',
+                                        fn ($query) => $query->where('is_active', true)->orderBy('category')->orderBy('name')
+                                    )
+                                    ->getOptionLabelFromRecordUsing(fn (Stack $r) => "{$r->name} ({$r->category})")
+                                    ->searchable()
+                                    ->preload()
+                                    ->required()
+                                    ->live(),
+                                TextInput::make('component_name')
+                                    ->label('Component Name')
+                                    ->placeholder('e.g. Admin Dashboard, Driver App')
+                                    ->required()
+                                    ->helperText('Friendly name shown in dashboards'),
+                                Select::make('component_role')
+                                    ->label('Component Role')
+                                    ->options([
+                                        'primary_api'         => 'Primary API',
+                                        'admin_dashboard'     => 'Admin Dashboard',
+                                        'api_with_dashboard'  => 'API + Admin Dashboard',
+                                        'web_site'            => 'Web Site',
+                                        'mobile_app_customer' => 'Mobile App (Customer)',
+                                        'mobile_app_driver'   => 'Mobile App (Driver / Vendor)',
+                                        'mobile_app_admin'    => 'Mobile App (Admin)',
+                                        'desktop_app'         => 'Desktop App',
+                                        'cli_tool'            => 'CLI Tool',
+                                        'shared_library'      => 'Shared Library',
+                                    ])
+                                    ->required()
+                                    ->helperText('Determines folder naming and routing for agents'),
+                                TextInput::make('repo_subpath')
+                                    ->label('Repo Subpath')
+                                    ->placeholder('apps/dashboard (optional, for monorepos)')
+                                    ->helperText('Leave empty for single-repo projects'),
+                                TagsInput::make('extra_dependencies')
+                                    ->label('Extra Dependencies')
+                                    ->placeholder('Add packages beyond the stack defaults')
+                                    ->columnSpanFull(),
+                            ])
+                            ->columns(2)
+                            ->defaultItems(0)
+                            ->reorderable()
+                            ->collapsible()
+                            ->itemLabel(function (array $state): ?string {
+                                if (! isset($state['stack_id'])) {
+                                    return null;
+                                }
+                                $stack = Stack::find($state['stack_id']);
+                                $label = $state['component_name'] ?? null;
+                                if ($stack) {
+                                    return $label ? "{$label} — {$stack->name}" : $stack->name;
+                                }
+                                return $label;
+                            })
+                            ->addActionLabel('+ Add Component')
                             ->columnSpanFull(),
+
                         Textarea::make('description')
-                            ->label('Technical Description / Notes')
+                            ->label('Technical Notes')
                             ->rows(3)
+                            ->helperText('Anything special about how these pieces fit together.')
+                            ->columnSpanFull(),
+                    ]),
+
+                Section::make('Infrastructure')
+                    ->description('Databases, caches, storage, queues, search, mail. Auto-provisioned in docker-compose.')
+                    ->icon('heroicon-o-cog-6-tooth')
+                    ->collapsible()
+                    ->schema([
+                        Repeater::make('projectInfrastructure')
+                            ->label('Infrastructure Components')
+                            ->relationship('projectInfrastructure')
+                            ->schema([
+                                Select::make('infrastructure_component_id')
+                                    ->label('Component')
+                                    ->relationship(
+                                        'infrastructureComponent',
+                                        'name',
+                                        fn ($query) => $query->where('is_active', true)->orderBy('category')->orderBy('name')
+                                    )
+                                    ->getOptionLabelFromRecordUsing(fn (InfrastructureComponent $r) => "{$r->name} ({$r->category})")
+                                    ->searchable()
+                                    ->preload()
+                                    ->required(),
+                                TextInput::make('alias')
+                                    ->label('Alias')
+                                    ->placeholder('main_db, cache_layer')
+                                    ->helperText('Optional friendly identifier'),
+                                \Filament\Forms\Components\Toggle::make('is_managed')
+                                    ->label('Self-hosted (Docker)')
+                                    ->default(true)
+                                    ->helperText('Turn OFF if using a cloud provider (Neon, Upstash, RDS)')
+                                    ->live(),
+                                TextInput::make('external_provider')
+                                    ->label('External Provider')
+                                    ->placeholder('Neon, Upstash, AWS RDS')
+                                    ->visible(fn ($get) => ! $get('is_managed')),
+                            ])
+                            ->columns(2)
+                            ->defaultItems(0)
+                            ->reorderable()
+                            ->collapsible()
+                            ->itemLabel(function (array $state): ?string {
+                                if (! isset($state['infrastructure_component_id'])) {
+                                    return null;
+                                }
+                                $comp = InfrastructureComponent::find($state['infrastructure_component_id']);
+                                $alias = $state['alias'] ?? null;
+                                if ($comp) {
+                                    return $alias ? "{$alias} ({$comp->name})" : $comp->name;
+                                }
+                                return $alias;
+                            })
+                            ->addActionLabel('+ Add Infrastructure')
                             ->columnSpanFull(),
                     ]),
 
