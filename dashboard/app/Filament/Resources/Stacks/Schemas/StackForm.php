@@ -46,6 +46,30 @@ class StackForm
                             ->helperText('Inactive stacks are hidden from project creation'),
                     ]),
 
+                Section::make('Template Repository')
+                    ->description('GitHub repo agents will CLONE to scaffold this stack. Required — every stack must have a template repo.')
+                    ->icon('heroicon-o-code-bracket-square')
+                    ->columns(2)
+                    ->schema([
+                        TextInput::make('template_repo_url')
+                            ->label('Template Repo URL')
+                            ->required()
+                            ->url()
+                            ->placeholder('https://github.com/fahim-org/api-dashboard-laravel')
+                            ->helperText('Public or private GitHub URL. Agents will git clone this repo.')
+                            ->columnSpanFull(),
+                        TextInput::make('template_repo_branch')
+                            ->label('Branch')
+                            ->default('main')
+                            ->maxLength(100)
+                            ->helperText('Branch to clone (usually main).'),
+                        TextInput::make('template_repo_subpath')
+                            ->label('Subpath (optional)')
+                            ->placeholder('apps/api')
+                            ->maxLength(200)
+                            ->helperText('If template is in a subfolder of a monorepo.'),
+                    ]),
+
                 Section::make('Tech Details')
                     ->columns(2)
                     ->schema([
@@ -85,9 +109,9 @@ class StackForm
                                 'bundler' => 'Bundler (Ruby)',
                             ]),
                         TextInput::make('instructions_file')
-                            ->label('Instructions File')
+                            ->label('Extra Instructions File (optional)')
                             ->placeholder('Templates/LaravelWithFilament.md')
-                            ->helperText('Markdown file in Templates/ folder. Agents read this when scaffolding.'),
+                            ->helperText('Optional supplementary notes. Primary instructions live in the template repo README.'),
                     ]),
 
                 Section::make('Description')
@@ -143,22 +167,6 @@ class StackForm
                             ->columns(2)
                             ->defaultItems(0)
                             ->itemLabel(fn (array $state): ?string => isset($state['name'], $state['port']) ? "{$state['name']}: {$state['port']}" : null)
-                            ->columnSpanFull(),
-                    ]),
-
-                Section::make('Templates')
-                    ->description('References to Dockerfile and CI templates in the Templates/ folder.')
-                    ->icon('heroicon-o-document-duplicate')
-                    ->collapsible()
-                    ->collapsed()
-                    ->schema([
-                        TextInput::make('dockerfile_template.template')
-                            ->label('Dockerfile template path')
-                            ->placeholder('Templates/Dockerfile.laravel')
-                            ->columnSpanFull(),
-                        TextInput::make('ci_template.template')
-                            ->label('CI workflow template path')
-                            ->placeholder('Templates/github-workflows/ci.laravel.yml')
                             ->columnSpanFull(),
                     ]),
 

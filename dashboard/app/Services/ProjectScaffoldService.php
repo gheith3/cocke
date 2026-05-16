@@ -7,17 +7,20 @@ use App\Models\Project;
 use App\Models\Stack;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
 
 /**
- * Scaffolds a project folder based on the stacks and infrastructure
- * assigned in the dashboard. Reads stack metadata + instruction files
- * to generate:
- *   - Projects/<slug>/infra/docker-compose.yml
- *   - Projects/<slug>/infra/Dockerfile.*
- *   - Projects/<slug>/.env.example
- *   - Projects/<slug>/.github/workflows/ci.yml
- *   - Projects/<slug>/docs/stack.md (summary of assigned stacks)
+ * Scaffolds a project folder by CLONING template repos for each assigned stack.
+ *
+ * Each stack MUST have a template_repo_url. The service:
+ *   1. Clones the repo into the project folder (respecting repo_subpath)
+ *   2. Removes the .git folder (so it's a clean project, not a submodule)
+ *   3. Writes a unified .env.example with all stack + infra env vars
+ *   4. Writes docker-compose.yml with all managed infrastructure services
+ *   5. Writes docs/stack.md summary
+ *
+ * The cloned repo's own README/AGENTS.md guides the agent for customization.
  */
 class ProjectScaffoldService
 {
@@ -44,11 +47,16 @@ class ProjectScaffoldService
             'warnings'       => [],
         ];
 
-        // ── 1. Scaffold each stack component ─────────────────────────
+        // ── 1. Clone each stack template repo ────────────────────────
         foreach ($project->projectStacks as $assignment) {
             $stack = $assignment->stack;
             if (! $stack?->is_active) {
                 $report['warnings'][] = "Stack {$assignment->stack_id} is inactive — skipped.";
+                continue;
+            }
+
+            if (! $stack->template_repo_url) {
+                $report['warnings'][] = "Stack {$stack->name} has no template_repo_url — skipped.";
                 continue;
             }
 
@@ -60,16 +68,31 @@ class ProjectScaffoldService
                 ? "{$base}/{$subpath}"
                 : $base;
 
-            $this->fs->ensureDirectoryExists($componentDir);
+            // Prevent overwriting existing directory
+            if (File::isDirectory($componentDir) && count(File::files($componentDir)) > 0) {
+                $report['warnings'][] = "Directory {$componentDir} already exists and is not empty — skipped cloning {$stack->name}.";
+                continue;
+            }
 
-            // Write stack-specific Dockerfile if template exists
-            $dockerfilePath = $this->writeDockerfile($stack, $componentDir);
+            $this->fs->ensureDirectoryExists(dirname($componentDir));
 
-            // Write stack-specific CI if template exists
-            $ciPath = $this->writeCIWorkflow($stack, $base);
+            // Clone
+            $cloneResult = $this->cloneRepo(
+                $stack->template_repo_url,
+                $stack->template_repo_branch ?? 'main',
+                $stack->template_repo_subpath,
+                $componentDir
+            );
 
-            // Write .env.example for this stack
-            $envPath = $this->writeEnvExample($stack, $assignment, $base);
+            if (! $cloneResult['success']) {
+                $report['warnings'][] = "Failed to clone {$stack->name}: {$cloneResult['error']}";
+                continue;
+            }
+
+            // Remove .git so it's a fresh project, not a submodule
+            if (File::isDirectory("{$componentDir}/.git")) {
+                File::deleteDirectory("{$componentDir}/.git");
+            }
 
             $report['stacks'][] = [
                 'stack_id'       => $stack->id,
@@ -77,16 +100,12 @@ class ProjectScaffoldService
                 'component_role' => $role,
                 'component_name' => $componentName,
                 'component_dir'  => $componentDir,
-                'dockerfile'     => $dockerfilePath,
-                'ci_workflow'    => $ciPath,
-                'env_example'    => $envPath,
-                'instructions'   => $stack->instructions_file,
+                'repo_url'       => $stack->template_repo_url,
+                'branch'         => $stack->template_repo_branch ?? 'main',
+                'cloned_at'      => now()->toDateTimeString(),
             ];
 
             $report['files_created'][] = $componentDir;
-            if ($dockerfilePath) $report['files_created'][] = $dockerfilePath;
-            if ($ciPath) $report['files_created'][] = $ciPath;
-            if ($envPath) $report['files_created'][] = $envPath;
         }
 
         // ── 2. Scaffold docker-compose.yml ───────────────────────────
@@ -111,113 +130,55 @@ class ProjectScaffoldService
         $this->broadcaster->chat(
             $project,
             'DevOps-Engineer',
-            "Project scaffolded: {$project->name} — " . count($report['stacks']) . ' stack(s), ' . count($report['infrastructure']) . ' infra component(s)'
+            "Project scaffolded: {$project->name} — " . count($report['stacks']) . ' stack(s) cloned, ' . count($report['infrastructure']) . ' infra component(s)'
         );
 
         return $report;
     }
 
-    // ── Dockerfile ─────────────────────────────────────────────────
-
-    private function writeDockerfile(Stack $stack, string $componentDir): ?string
+    /**
+     * Clone a template repo. Supports subpath extraction for monorepos.
+     */
+    private function cloneRepo(string $url, string $branch, ?string $subpath, string $dest): array
     {
-        $template = $stack->dockerfile_template['template'] ?? null;
-        if (! $template || ! File::exists(base_path("../{$template}"))) {
-            return null;
-        }
+        // Use a temp dir on the SAME drive as dest (Windows can't rename across drives)
+        $tmpDir = dirname($dest) . '/.fahim-scaffold-tmp-' . uniqid();
 
-        $slug = Str::slug($stack->slug);
-        $dest = "{$componentDir}/Dockerfile.{$slug}";
-        File::copy(base_path("../{$template}"), $dest);
-        return $dest;
-    }
+        $cmd = sprintf(
+            'git clone --depth 1 --branch %s %s %s 2>&1',
+            escapeshellarg($branch),
+            escapeshellarg($url),
+            escapeshellarg($tmpDir)
+        );
 
-    // ── CI Workflow ────────────────────────────────────────────────
+        $output = [];
+        $returnCode = 0;
+        exec($cmd, $output, $returnCode);
 
-    private function writeCIWorkflow(Stack $stack, string $base): ?string
-    {
-        $template = $stack->ci_template['template'] ?? null;
-        if (! $template || ! File::exists(base_path("../{$template}"))) {
-            return null;
-        }
-
-        $this->fs->ensureDirectoryExists("{$base}/.github/workflows");
-        $slug = Str::slug($stack->slug);
-        $dest = "{$base}/.github/workflows/ci.{$slug}.yml";
-        File::copy(base_path("../{$template}"), $dest);
-        return $dest;
-    }
-
-    // ── Env Example (per-stack) ────────────────────────────────────
-
-    private function writeEnvExample(Stack $stack, $assignment, string $base): ?string
-    {
-        $vars = $stack->default_env_vars ?? [];
-        if (empty($vars)) {
-            return null;
-        }
-
-        $lines = ["# {$stack->name} — {$assignment->component_name}", ''];
-        foreach ($vars as $var) {
-            $name = $var['name'] ?? '';
-            $default = $var['default'] ?? '';
-            $desc = $var['description'] ?? '';
-            $required = ($var['required'] ?? true) ? ' (required)' : '';
-
-            if ($desc) {
-                $lines[] = "# {$desc}{$required}";
+        if ($returnCode !== 0) {
+            if (File::isDirectory($tmpDir)) {
+                File::deleteDirectory($tmpDir);
             }
-            $lines[] = "{$name}={$default}";
-            $lines[] = '';
+            return ['success' => false, 'error' => implode("\n", $output)];
         }
 
-        $slug = Str::slug($stack->slug);
-        $dest = "{$base}/.env.{$slug}.example";
-        File::put($dest, implode("\n", $lines));
-        return $dest;
-    }
+        $source = $subpath ? "{$tmpDir}/{$subpath}" : $tmpDir;
 
-    // ── Unified .env.example ───────────────────────────────────────
-
-    private function writeUnifiedEnvExample(Project $project, string $base): ?string
-    {
-        $lines = ["# {$project->name}", '# Unified environment variables', ''];
-
-        // Stack env vars
-        foreach ($project->projectStacks as $assignment) {
-            $stack = $assignment->stack;
-            if (! $stack) continue;
-
-            $lines[] = "# === {$stack->name} ({$assignment->component_name}) ===";
-            foreach ($stack->default_env_vars ?? [] as $var) {
-                $name = $var['name'] ?? '';
-                $default = $var['default'] ?? '';
-                $desc = $var['description'] ?? '';
-                if ($desc) $lines[] = "# {$desc}";
-                $lines[] = "{$name}={$default}";
-            }
-            $lines[] = '';
+        if (! File::isDirectory($source)) {
+            File::deleteDirectory($tmpDir);
+            return ['success' => false, 'error' => "Subpath '{$subpath}' not found in cloned repo."];
         }
 
-        // Infrastructure env vars
-        foreach ($project->projectInfrastructure as $assignment) {
-            $comp = $assignment->infrastructureComponent;
-            if (! $comp) continue;
+        // Ensure dest exists
+        $this->fs->ensureDirectoryExists($dest);
 
-            $lines[] = "# === {$comp->name} ===";
-            foreach ($comp->default_env_vars ?? [] as $var) {
-                $name = $var['name'] ?? '';
-                $default = $var['default'] ?? '';
-                $desc = $var['description'] ?? '';
-                if ($desc) $lines[] = "# {$desc}";
-                $lines[] = "{$name}={$default}";
-            }
-            $lines[] = '';
-        }
+        // Copy contents (more reliable than rename across mounts / nested paths)
+        File::copyDirectory($source, $dest);
 
-        $dest = "{$base}/.env.example";
-        File::put($dest, implode("\n", $lines));
-        return $dest;
+        // Clean up temp
+        File::deleteDirectory($tmpDir);
+
+        return ['success' => true, 'error' => null];
     }
 
     // ── docker-compose.yml ─────────────────────────────────────────
@@ -228,20 +189,26 @@ class ProjectScaffoldService
         $volumes = [];
         $networks = ['default' => ['name' => 'fahim-network']];
 
-        // ── Stack services ──
+        // ── Stack services (from cloned repos, assume they have Dockerfile) ──
         foreach ($project->projectStacks as $assignment) {
             $stack = $assignment->stack;
             if (! $stack?->is_active) continue;
 
             $svcName = Str::slug($assignment->component_name);
-            $dockerfile = $stack->dockerfile_template['template'] ?? null;
             $context = $assignment->repo_subpath ?? '.';
+            $dockerfile = "Dockerfile.{$stack->slug}";
 
-            if ($dockerfile && File::exists(base_path("../{$dockerfile}"))) {
+            // Check if cloned repo has a Dockerfile
+            $componentDir = $assignment->repo_subpath
+                ? "{$base}/{$assignment->repo_subpath}"
+                : $base;
+            $hasDockerfile = File::exists("{$componentDir}/Dockerfile");
+
+            if ($hasDockerfile) {
                 $services[$svcName] = [
                     'build' => [
                         'context' => "./{$context}",
-                        'dockerfile' => basename($dockerfile),
+                        'dockerfile' => 'Dockerfile',
                     ],
                     'container_name' => "{$project->slug}-{$svcName}",
                     'ports' => collect($stack->default_ports ?? [])->map(fn ($p) => "{$p['port']}:{$p['port']}")->all(),
@@ -319,6 +286,47 @@ class ProjectScaffoldService
         return $dest;
     }
 
+    // ── Unified .env.example ───────────────────────────────────────
+
+    private function writeUnifiedEnvExample(Project $project, string $base): ?string
+    {
+        $lines = ["# {$project->name}", '# Unified environment variables', ''];
+
+        foreach ($project->projectStacks as $assignment) {
+            $stack = $assignment->stack;
+            if (! $stack) continue;
+
+            $lines[] = "# === {$stack->name} ({$assignment->component_name}) ===";
+            foreach ($stack->default_env_vars ?? [] as $var) {
+                $name = $var['name'] ?? '';
+                $default = $var['default'] ?? '';
+                $desc = $var['description'] ?? '';
+                if ($desc) $lines[] = "# {$desc}";
+                $lines[] = "{$name}={$default}";
+            }
+            $lines[] = '';
+        }
+
+        foreach ($project->projectInfrastructure as $assignment) {
+            $comp = $assignment->infrastructureComponent;
+            if (! $comp) continue;
+
+            $lines[] = "# === {$comp->name} ===";
+            foreach ($comp->default_env_vars ?? [] as $var) {
+                $name = $var['name'] ?? '';
+                $default = $var['default'] ?? '';
+                $desc = $var['description'] ?? '';
+                if ($desc) $lines[] = "# {$desc}";
+                $lines[] = "{$name}={$default}";
+            }
+            $lines[] = '';
+        }
+
+        $dest = "{$base}/.env.example";
+        File::put($dest, implode("\n", $lines));
+        return $dest;
+    }
+
     // ── Stack Summary Doc ──────────────────────────────────────────
 
     private function writeStackSummary(Project $project, string $base): ?string
@@ -340,7 +348,8 @@ class ProjectScaffoldService
             $lines[] = "- **Language:** {$stack?->language} | **Framework:** {$stack?->framework}";
             $lines[] = "- **Package Manager:** {$stack?->package_manager}";
             $lines[] = "- **Repo Subpath:** " . ($assignment->repo_subpath ?: '(root)') . '';
-            $lines[] = "- **Instructions:** `{$stack?->instructions_file}`";
+            $lines[] = "- **Template Repo:** [{$stack?->template_repo_url}]({$stack?->template_repo_url})";
+            $lines[] = "- **Branch:** {$stack?->template_repo_branch}";
             $lines[] = '';
         }
 
@@ -356,7 +365,6 @@ class ProjectScaffoldService
                 $lines[] = "- **Provider:** {$assignment->external_provider}";
             }
             $lines[] = "- **Docker Image:** `{$comp?->docker_image}`";
-            $lines[] = "- **Instructions:** `{$comp?->instructions_file}`";
             $lines[] = '';
         }
 
