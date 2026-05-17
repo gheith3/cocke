@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\Project;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Http;
 
 /**
  * Scaffolds a project folder by CLONING template repos for each assigned stack.
@@ -13,11 +12,10 @@ use Illuminate\Support\Facades\Http;
  * Each stack MUST have a template_repo_url. The service:
  *   1. Clones the repo into the project folder (respecting repo_subpath)
  *   2. Removes the .git folder (so it's a clean project, not a submodule)
- *   3. Writes a unified .env.example with all stack + infra env vars
- *   4. Writes docker-compose.yml with all managed infrastructure services
- *   5. Writes docs/stack.md summary
+ *   3. Copies instructions from the cloned repo (instructions_file on the stack)
+ *   4. Writes docs/stack.md summary
  *
- * The cloned repo's own README/AGENTS.md guides the agent for customization.
+ * Instructions are read from the cloned repo itself — no HTTP fetch needed.
  */
 class ProjectScaffoldService
 {
@@ -174,40 +172,81 @@ class ProjectScaffoldService
 
     // ── Instructions ───────────────────────────────────────────────
 
+    /**
+     * Read instructions from each cloned stack repo and aggregate them into
+     * `Projects/<slug>/docs/use-instructions.md`.
+     *
+     * Resolution order for each stack:
+     *   1. `stacks.instructions_file` (relative path inside the cloned repo,
+     *      e.g. "docs/use-instructions.md" or "use-instructions.md")
+     *   2. Auto-discover: try common names at the repo root.
+     */
     private function writeInstructions(Project $project, string $base, array &$report): ?string
     {
-        $instructions = [];
+        $sections = [];
 
         foreach ($project->projectStacks as $assignment) {
             $stack = $assignment->stack;
-            if (! $stack?->instructions_url) {
-                $report['warnings'][] = "Stack {$stack->name} has no instructions_url — agent will have no guide.";
+            if (! $stack) {
                 continue;
             }
 
-            try {
-                $response = Http::timeout(15)->withOptions(['verify' => false])->get($stack->instructions_url);
-                if (! $response->successful()) {
-                    $report['warnings'][] = "Failed to fetch instructions for {$stack->name}: HTTP {$response->status()}";
-                    continue;
-                }
-                $content = $response->body();
-            } catch (\Throwable $e) {
-                $report['warnings'][] = "Failed to fetch instructions for {$stack->name}: {$e->getMessage()}";
+            $componentDir = $assignment->repo_subpath
+                ? "{$base}/{$assignment->repo_subpath}"
+                : $base;
+
+            $resolved = $this->resolveInstructionsFile($componentDir, $stack->instructions_file);
+
+            if (! $resolved) {
+                $report['warnings'][] = "No instructions file found for {$stack->name} in {$componentDir} — agent will have no guide.";
                 continue;
             }
 
-            $instructions[] = "# {$stack->name} — Instructions\n\nSource: {$stack->instructions_url}\n\n---\n\n{$content}";
+            $content = File::get($resolved);
+            $relative = ltrim(str_replace($componentDir, '', $resolved), '/\\');
+
+            $sections[] = "# {$stack->name} — Instructions\n\nSource: `{$relative}` (from cloned template)\n\n---\n\n{$content}";
         }
 
-        if (empty($instructions)) {
+        if (empty($sections)) {
             return null;
         }
 
         $dest = "{$base}/docs/use-instructions.md";
         $this->fs->ensureDirectoryExists(dirname($dest));
-        File::put($dest, implode("\n\n---\n\n", $instructions));
+        File::put($dest, implode("\n\n---\n\n", $sections));
         return $dest;
+    }
+
+    /**
+     * Find the instructions file inside a cloned repo.
+     * Tries the explicit `instructions_file` first, then common fallbacks.
+     */
+    private function resolveInstructionsFile(string $componentDir, ?string $explicitPath): ?string
+    {
+        $candidates = [];
+
+        if ($explicitPath) {
+            $candidates[] = $explicitPath;
+        }
+
+        // Common fallbacks (case-sensitive on Linux; Windows is forgiving)
+        $candidates = array_merge($candidates, [
+            'docs/use-instructions.md',
+            'use-instructions.md',
+            'USE-INSTRUCTIONS.md',
+            'AGENTS.md',
+            'docs/AGENTS.md',
+        ]);
+
+        foreach ($candidates as $rel) {
+            $full = $componentDir . '/' . ltrim($rel, '/\\');
+            if (File::exists($full) && ! File::isDirectory($full)) {
+                return $full;
+            }
+        }
+
+        return null;
     }
 
     // ── Stack Summary Doc ──────────────────────────────────────────

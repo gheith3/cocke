@@ -66,12 +66,19 @@ class StackForm
                             ->placeholder('apps/api')
                             ->maxLength(200)
                             ->helperText('If template is in a subfolder of a monorepo.'),
-                        TextInput::make('instructions_url')
-                            ->label('Instructions URL')
+                        TextInput::make('instructions_file')
+                            ->label('Instructions File (inside the cloned repo)')
                             ->required()
+                            ->maxLength(255)
+                            ->default('use-instructions.md')
+                            ->placeholder('use-instructions.md  or  docs/use-instructions.md')
+                            ->helperText('REQUIRED. Path inside the template repo to the markdown file agents read. The scaffolder copies this file to docs/use-instructions.md in the project folder.')
+                            ->columnSpanFull(),
+                        TextInput::make('instructions_url')
+                            ->label('Instructions URL (legacy, optional)')
                             ->url()
                             ->placeholder('https://raw.githubusercontent.com/.../use-instructions.md')
-                            ->helperText("REQUIRED. Raw URL to markdown file agents read after cloning. Usually the repo's use-instructions.md.")
+                            ->helperText('Optional. Kept for reference only — the scaffolder no longer fetches over HTTP, it reads the file from the cloned repo.')
                             ->columnSpanFull(),
                     ]),
 
@@ -113,10 +120,6 @@ class StackForm
                                 'go' => 'go (Go)',
                                 'bundler' => 'Bundler (Ruby)',
                             ]),
-                        TextInput::make('instructions_file')
-                            ->label('Extra Instructions File (optional)')
-                            ->placeholder('Templates/LaravelWithFilament.md')
-                            ->helperText('Optional supplementary notes. Primary instructions live in the template repo README.'),
                     ]),
 
                 Section::make('Description')
