@@ -111,20 +111,96 @@ class ProjectInfolist
                         TextEntry::make('budget')->money('USD')->placeholder('—'),
                     ]),
 
-                Section::make('Tech Stack')
+                Section::make('Product Components')
+                    ->description('Stacks assigned to this project. Each is cloned from a template repo during scaffold.')
                     ->icon('heroicon-o-cpu-chip')
                     ->collapsible()
                     ->components([
-                        TextEntry::make('tech_stack')
+                        RepeatableEntry::make('projectStacks')
                             ->hiddenLabel()
-                            ->badge()
-                            ->separator(',')
-                            ->placeholder('Not specified.')
+                            ->placeholder('No components assigned. Add one in Edit → Tech Stack.')
+                            ->schema([
+                                TextEntry::make('component_name')
+                                    ->label('Component')
+                                    ->weight('bold'),
+                                TextEntry::make('component_role')
+                                    ->label('Role')
+                                    ->badge()
+                                    ->color('info'),
+                                TextEntry::make('stack.name')
+                                    ->label('Stack')
+                                    ->badge()
+                                    ->color('gray'),
+                                TextEntry::make('stack.category')
+                                    ->label('Category')
+                                    ->badge()
+                                    ->color('warning'),
+                                TextEntry::make('stack.framework')
+                                    ->label('Framework')
+                                    ->placeholder('—'),
+                                TextEntry::make('stack.language')
+                                    ->label('Language')
+                                    ->placeholder('—'),
+                                TextEntry::make('repo_subpath')
+                                    ->label('Repo Subpath')
+                                    ->placeholder('(root)')
+                                    ->fontFamily('mono'),
+                                TextEntry::make('stack.template_repo_url')
+                                    ->label('Template Repo')
+                                    ->url(fn ($state) => $state, true)
+                                    ->placeholder('—')
+                                    ->color('primary'),
+                                TextEntry::make('extra_dependencies')
+                                    ->label('Extra Dependencies')
+                                    ->badge()
+                                    ->separator(',')
+                                    ->placeholder('—')
+                                    ->columnSpanFull(),
+                            ])
+                            ->columns(4)
                             ->columnSpanFull(),
                         TextEntry::make('description')
                             ->label('Technical Notes')
                             ->placeholder('—')
                             ->prose()
+                            ->columnSpanFull(),
+                    ]),
+
+                Section::make('Infrastructure')
+                    ->description('Databases, caches, storage, queues. Provisioned in docker-compose during scaffold.')
+                    ->icon('heroicon-o-cog-6-tooth')
+                    ->collapsible()
+                    ->components([
+                        RepeatableEntry::make('projectInfrastructure')
+                            ->hiddenLabel()
+                            ->placeholder('No infrastructure assigned. Add one in Edit → Infrastructure.')
+                            ->schema([
+                                TextEntry::make('infrastructureComponent.name')
+                                    ->label('Component')
+                                    ->weight('bold'),
+                                TextEntry::make('infrastructureComponent.category')
+                                    ->label('Category')
+                                    ->badge()
+                                    ->color('warning'),
+                                TextEntry::make('alias')
+                                    ->label('Alias')
+                                    ->placeholder('—')
+                                    ->fontFamily('mono'),
+                                TextEntry::make('is_managed')
+                                    ->label('Hosting')
+                                    ->formatStateUsing(fn ($state) => $state ? 'Self-hosted (Docker)' : 'External')
+                                    ->badge()
+                                    ->color(fn ($state) => $state ? 'success' : 'gray'),
+                                TextEntry::make('external_provider')
+                                    ->label('Provider')
+                                    ->placeholder('—')
+                                    ->visible(fn ($record) => $record && ! $record->is_managed),
+                                TextEntry::make('infrastructureComponent.docker_image')
+                                    ->label('Docker Image')
+                                    ->fontFamily('mono')
+                                    ->placeholder('—'),
+                            ])
+                            ->columns(3)
                             ->columnSpanFull(),
                     ]),
 
