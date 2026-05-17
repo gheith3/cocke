@@ -11,7 +11,7 @@ use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Tool;
 
-#[Description('Clone template repos and scaffold the project folder for a given project. Reads the stacks assigned to the project, clones each template_repo_url, fetches instructions_url, and writes docs/use-instructions.md + docs/stack.md. Returns the full scaffold report with cloned stacks, files created, and any warnings.')]
+#[Description('Clone template repos and scaffold the project folder for a given project. Reads the stacks assigned to the project, clones each template_repo_url, copies the instructions_file from inside the cloned repo to docs/use-instructions.md, and writes docs/stack.md. Returns the full scaffold report with cloned stacks, files created, and any warnings.')]
 class ScaffoldProjectTool extends Tool
 {
     use ResolvesProject;

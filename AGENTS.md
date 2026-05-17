@@ -381,12 +381,12 @@ Projects are scaffolded from **stack template repos** (not generated from scratc
 1. The dashboard stores **Stack** records with:
    - `template_repo_url` — GitHub repo to clone (e.g. `https://github.com/gheith3/LaravelWithDashboard`)
    - `template_repo_branch` — branch to clone (usually `main`)
-   - `instructions_url` — raw URL to a markdown file the agent reads after clone
+   - `instructions_file` — path inside the cloned repo to the markdown file the agent reads (e.g. `use-instructions.md` or `docs/use-instructions.md`)
 
 2. When a project is assigned a stack, the scaffold service:
    - Clones the template repo (depth 1, specified branch)
    - Strips `.git` so it's a clean project
-   - Fetches `instructions_url` and writes it to `docs/use-instructions.md`
+   - Copies `instructions_file` from the cloned repo to `docs/use-instructions.md`
    - Writes `docs/stack.md` with a summary of assigned stacks + infrastructure
 
 3. The agent then reads `docs/use-instructions.md` and follows it **literally**.

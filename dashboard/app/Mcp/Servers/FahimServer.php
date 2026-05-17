@@ -108,8 +108,9 @@ Git worktrees (parallel-subagent isolation)
 
 Scaffolding (clone template repos)
   - scaffold-project-tool     : clone template repos for all assigned stacks,
-                                fetch instructions_url, write docs/use-instructions.md
-                                + docs/stack.md. Returns full report.
+                                copy instructions_file from cloned repo to
+                                docs/use-instructions.md + docs/stack.md.
+                                Returns full report.
 
 ## Mandatory workflow
 

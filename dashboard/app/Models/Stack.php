@@ -26,7 +26,6 @@ class Stack extends Model
         'template_repo_url',
         'template_repo_branch',
         'template_repo_subpath',
-        'instructions_url',
         'metadata',
         'is_active',
         'icon',
