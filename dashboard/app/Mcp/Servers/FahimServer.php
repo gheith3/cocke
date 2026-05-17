@@ -30,6 +30,7 @@ use App\Mcp\Tools\MarkUpdateDoneTool;
 use App\Mcp\Tools\PeekRoleQueueTool;
 use App\Mcp\Tools\RemoveWorktreeTool;
 use App\Mcp\Tools\ResumeProjectTool;
+use App\Mcp\Tools\ScaffoldProjectTool;
 use App\Mcp\Tools\SetProjectPhaseTool;
 use App\Mcp\Tools\UpdateTaskStatusTool;
 use App\Mcp\Tools\UploadAssetFromPathTool;
@@ -196,6 +197,9 @@ class FahimServer extends Server
         CreateWorktreeTool::class,
         ListWorktreesTool::class,
         RemoveWorktreeTool::class,
+
+        // Project scaffolding (clone template repos)
+        ScaffoldProjectTool::class,
     ];
 
     protected array $resources = [
