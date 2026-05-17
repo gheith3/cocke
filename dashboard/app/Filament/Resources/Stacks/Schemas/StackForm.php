@@ -66,6 +66,12 @@ class StackForm
                             ->placeholder('apps/api')
                             ->maxLength(200)
                             ->helperText('If template is in a subfolder of a monorepo.'),
+                        TextInput::make('instructions_url')
+                            ->label('Instructions URL')
+                            ->url()
+                            ->placeholder('https://raw.githubusercontent.com/.../use-instructions.md')
+                            ->helperText("Raw URL to markdown file agents read after cloning. Usually the repo's use-instructions.md.")
+                            ->columnSpanFull(),
                     ]),
 
                 Section::make('Tech Details')

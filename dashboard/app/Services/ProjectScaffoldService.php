@@ -2,13 +2,10 @@
 
 namespace App\Services;
 
-use App\Models\InfrastructureComponent;
 use App\Models\Project;
-use App\Models\Stack;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Process;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Http;
 
 /**
  * Scaffolds a project folder by CLONING template repos for each assigned stack.
@@ -108,10 +105,10 @@ class ProjectScaffoldService
             $report['files_created'][] = $componentDir;
         }
 
-        // ── 2. Scaffold docker-compose.yml ───────────────────────────
-        $composePath = $this->writeDockerCompose($project, $base);
-        if ($composePath) {
-            $report['files_created'][] = $composePath;
+        // ── 2. Fetch and write instructions ──────────────────────────
+        $instructionsPath = $this->writeInstructions($project, $base);
+        if ($instructionsPath) {
+            $report['files_created'][] = $instructionsPath;
         }
 
         // ── 3. Write project stack summary doc ───────────────────────
@@ -175,107 +172,34 @@ class ProjectScaffoldService
         return ['success' => true, 'error' => null];
     }
 
-    // ── docker-compose.yml ─────────────────────────────────────────
+    // ── Instructions ───────────────────────────────────────────────
 
-    private function writeDockerCompose(Project $project, string $base): ?string
+    private function writeInstructions(Project $project, string $base): ?string
     {
-        $services = [];
-        $volumes = [];
-        $networks = ['default' => ['name' => 'fahim-network']];
+        $instructions = [];
 
-        // ── Stack services (from cloned repos, assume they have Dockerfile) ──
         foreach ($project->projectStacks as $assignment) {
             $stack = $assignment->stack;
-            if (! $stack?->is_active) continue;
+            if (! $stack?->instructions_url) continue;
 
-            $svcName = Str::slug($assignment->component_name);
-            $context = $assignment->repo_subpath ?? '.';
-            $dockerfile = "Dockerfile.{$stack->slug}";
-
-            // Check if cloned repo has a Dockerfile
-            $componentDir = $assignment->repo_subpath
-                ? "{$base}/{$assignment->repo_subpath}"
-                : $base;
-            $hasDockerfile = File::exists("{$componentDir}/Dockerfile");
-
-            if ($hasDockerfile) {
-                $services[$svcName] = [
-                    'build' => [
-                        'context' => "./{$context}",
-                        'dockerfile' => 'Dockerfile',
-                    ],
-                    'container_name' => "{$project->slug}-{$svcName}",
-                    'volumes' => ["./{$context}:/app"],
-                    'depends_on' => [],
-                ];
+            try {
+                $response = Http::timeout(15)->withOptions(['verify' => false])->get($stack->instructions_url);
+                if (! $response->successful()) continue;
+                $content = $response->body();
+            } catch (\Throwable $e) {
+                continue;
             }
+
+            $instructions[] = "# {$stack->name} — Instructions\n\nSource: {$stack->instructions_url}\n\n---\n\n{$content}";
         }
 
-        // ── Infrastructure services ──
-        foreach ($project->projectInfrastructure as $assignment) {
-            $comp = $assignment->infrastructureComponent;
-            if (! $comp?->is_active || ! $assignment->is_managed) continue;
-
-            $svcName = $assignment->alias ?? Str::slug($comp->name);
-            $composeTpl = $comp->compose_template ?? [];
-
-            $serviceDef = [
-                'image' => $comp->docker_image,
-                'container_name' => "{$project->slug}-{$svcName}",
-                'restart' => 'unless-stopped',
-            ];
-
-            if (! empty($comp->default_ports)) {
-                $serviceDef['ports'] = collect($comp->default_ports)->map(fn ($p) => "{$p['port']}:{$p['port']}")->all();
-            }
-
-            if (! empty($comp->default_env_vars)) {
-                $serviceDef['environment'] = collect($comp->default_env_vars)->map(fn ($v) => "{$v['name']}={$v['default']}")->all();
-            }
-
-            if (! empty($comp->default_volumes)) {
-                $serviceDef['volumes'] = $comp->default_volumes;
-                foreach ($comp->default_volumes as $vol) {
-                    if (str_contains($vol, ':')) {
-                        $volName = explode(':', $vol)[0];
-                        $volumes[$volName] = ['driver' => 'local'];
-                    }
-                }
-            }
-
-            if (! empty($composeTpl['healthcheck'])) {
-                $serviceDef['healthcheck'] = $composeTpl['healthcheck'];
-            }
-
-            if (! empty($composeTpl['command'])) {
-                $serviceDef['command'] = $composeTpl['command'];
-            }
-
-            $services[$svcName] = $serviceDef;
-        }
-
-        if (empty($services)) {
+        if (empty($instructions)) {
             return null;
         }
 
-        // Wire depends_on for app services pointing at db/cache/storage
-        foreach ($services as $svcName => &$svc) {
-            if (isset($svc['build'])) {
-                $svc['depends_on'] = array_keys(array_filter($services, fn ($s) => ! isset($s['build'])));
-            }
-        }
-
-        $compose = [
-            'version'  => '3.9',
-            'services' => $services,
-            'volumes'  => $volumes,
-            'networks' => $networks,
-        ];
-
-        $yaml = $this->toYaml($compose);
-        $dest = "{$base}/infra/docker-compose.yml";
+        $dest = "{$base}/docs/use-instructions.md";
         $this->fs->ensureDirectoryExists(dirname($dest));
-        File::put($dest, $yaml);
+        File::put($dest, implode("\n\n---\n\n", $instructions));
         return $dest;
     }
 
@@ -334,58 +258,4 @@ class ProjectScaffoldService
         return $dest;
     }
 
-    // ── Simple YAML serializer (no ext-yaml dependency) ────────────
-
-    private function toYaml(array $data, int $indent = 0): string
-    {
-        $out = [];
-        $pad = str_repeat('  ', $indent);
-
-        foreach ($data as $key => $value) {
-            if (is_array($value)) {
-                if ($this->isSequential($value)) {
-                    $out[] = "{$pad}{$key}:";
-                    foreach ($value as $item) {
-                        if (is_array($item)) {
-                            $out[] = "{$pad}- " . $this->toYamlInline($item);
-                        } else {
-                            $out[] = "{$pad}- " . $this->yamlScalar($item);
-                        }
-                    }
-                } else {
-                    $out[] = "{$pad}{$key}:";
-                    $out[] = $this->toYaml($value, $indent + 1);
-                }
-            } else {
-                $out[] = "{$pad}{$key}: " . $this->yamlScalar($value);
-            }
-        }
-
-        return implode("\n", $out);
-    }
-
-    private function isSequential(array $arr): bool
-    {
-        return array_keys($arr) === range(0, count($arr) - 1);
-    }
-
-    private function toYamlInline(array $data): string
-    {
-        $parts = [];
-        foreach ($data as $k => $v) {
-            $parts[] = "{$k}: " . $this->yamlScalar($v);
-        }
-        return '{' . implode(', ', $parts) . '}';
-    }
-
-    private function yamlScalar($value): string
-    {
-        if (is_bool($value)) return $value ? 'true' : 'false';
-        if (is_null($value)) return 'null';
-        if (is_numeric($value)) return (string) $value;
-        if (str_contains($value, ':') || str_contains($value, '#') || str_contains($value, '{')) {
-            return '"' . addcslashes($value, '"') . '"';
-        }
-        return $value;
-    }
 }
