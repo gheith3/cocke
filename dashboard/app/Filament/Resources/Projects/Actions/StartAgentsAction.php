@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Projects\Actions;
 use App\Enums\AgentStatus;
 use App\Models\Project;
 use App\Services\AgentActivityBroadcaster;
+use App\Services\ProjectScaffoldService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -24,10 +25,13 @@ class StartAgentsAction
      *     overwrite their version.
      *
      * What confirming does:
-     *   - Persists any prompt edits to the project
-     *   - Flips agent_status to Queued
-     *   - Stamps started_at
-     *   - Emits a `status_update` activity event (broadcast over Reverb)
+     *   1. Auto-scaffolds the project folder (clones all assigned stack template repos
+     *      and fetches use-instructions.md). The dashboard owns this — agents never
+     *      have to run scaffold manually.
+     *   2. Persists any prompt edits to the project
+     *   3. Flips agent_status to Queued
+     *   4. Stamps started_at
+     *   5. Emits `scaffold` + `status_update` activity events (broadcast over Reverb)
      */
     public static function make(string $name = 'startAgents'): Action
     {
@@ -37,8 +41,8 @@ class StartAgentsAction
             ->color('success')
             ->visible(fn (Project $record) => in_array($record->agent_status?->value, ['draft', 'paused'], true))
             ->modalHeading('Hand this project to the AI Agents')
-            ->modalDescription('Copy the slug below and paste it into opencode. Agents fetch the rest via MCP / artisan commands. The prompt below is what they read — edit it if needed.')
-            ->modalSubmitActionLabel('Mark as Queued')
+            ->modalDescription('Confirming will (1) clone every assigned stack template into Projects/<slug>/, (2) fetch use-instructions.md, and (3) queue the project. Then copy the slug into opencode.')
+            ->modalSubmitActionLabel('Scaffold & Queue')
             ->modalWidth('4xl')
             ->fillForm(fn (Project $record) => [
                 'project_slug'        => $record->slug,
@@ -76,17 +80,68 @@ class StartAgentsAction
                     ]),
             ])
             ->action(function (Project $record, array $data) {
-                // Persist any edits to the prompt
+                $broadcaster = app(AgentActivityBroadcaster::class);
+
+                // Persist any edits to the prompt FIRST so the agent reads the right thing
                 $record->agent_prompt = $data['agent_prompt'] ?? $record->agent_prompt;
                 $record->agent_prompt_locked = (bool) ($data['agent_prompt_locked'] ?? false);
+                $record->save();
 
+                // ─── 1. Scaffold the project folder (clone templates + fetch instructions) ───
+                $scaffoldReport = null;
+                $scaffoldError  = null;
+                try {
+                    /** @var ProjectScaffoldService $svc */
+                    $svc = app(ProjectScaffoldService::class);
+                    $scaffoldReport = $svc->scaffold($record);
+                } catch (\Throwable $e) {
+                    $scaffoldError = $e->getMessage();
+                }
+
+                if ($scaffoldError !== null) {
+                    Notification::make()
+                        ->title('Could not start agents — scaffold failed')
+                        ->body("Scaffold error: {$scaffoldError}\n\nFix the issue (likely missing template_repo_url on a stack, or no stacks assigned) and try again. The project was NOT queued.")
+                        ->danger()
+                        ->persistent()
+                        ->send();
+                    return;
+                }
+
+                $stacksCount   = count($scaffoldReport['stacks'] ?? []);
+                $filesCount    = count($scaffoldReport['files_created'] ?? []);
+                $warnings      = $scaffoldReport['warnings'] ?? [];
+
+                if ($stacksCount === 0) {
+                    Notification::make()
+                        ->title('Could not start agents — no stacks scaffolded')
+                        ->body('No stack template repos were cloned. Check that at least one stack is assigned and has a valid template_repo_url. Warnings: ' . implode(' | ', $warnings))
+                        ->danger()
+                        ->persistent()
+                        ->send();
+                    return;
+                }
+
+                $broadcaster->emit(
+                    $record,
+                    'DevOps-Engineer',
+                    'scaffold',
+                    "Project scaffolded: {$stacksCount} stack(s) cloned, {$filesCount} path(s) written",
+                    [
+                        'stacks'        => $scaffoldReport['stacks'] ?? [],
+                        'files_created' => $scaffoldReport['files_created'] ?? [],
+                        'warnings'      => $warnings,
+                    ],
+                );
+
+                // ─── 2. Queue the project for agents ───
                 $record->agent_status = AgentStatus::Queued;
                 if ($record->started_at === null) {
                     $record->started_at = now();
                 }
                 $record->save();
 
-                app(AgentActivityBroadcaster::class)->emit(
+                $broadcaster->emit(
                     $record,
                     'system',
                     'status_update',
@@ -94,12 +149,18 @@ class StartAgentsAction
                     ['agent_status' => AgentStatus::Queued]
                 );
 
+                $notifBody = "Cloned {$stacksCount} stack(s). Open opencode and paste:  Start project: {$record->slug}";
+                if (! empty($warnings)) {
+                    $notifBody .= "\n\nScaffold warnings:\n- " . implode("\n- ", array_slice($warnings, 0, 5));
+                }
+
                 Notification::make()
-                    ->title('Project queued for agents')
-                    ->body("Open opencode and paste:  Start project: {$record->slug}")
-                    ->success()
-                    ->duration(10000)
+                    ->title(empty($warnings) ? 'Scaffolded & queued for agents' : 'Scaffolded & queued (with warnings)')
+                    ->body($notifBody)
+                    ->color(empty($warnings) ? 'success' : 'warning')
+                    ->duration(15000)
                     ->send();
             });
     }
 }
+

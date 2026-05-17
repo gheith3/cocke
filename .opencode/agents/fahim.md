@@ -46,19 +46,17 @@ Trigger: `Start project: <slug>` or a lone slug like `polyglot-language-school-w
      - Wait for PM to finish converting BEFORE proceeding to step 1.
 
 1. Fetch the orchestration prompt:
-     fahim.get-project-prompt-tool { id_or_slug: "<slug>" }
+      fahim.get-project-prompt-tool { id_or_slug: "<slug>" }
 2. Fetch the full intake JSON:
-     fahim.get-project-tool { id_or_slug: "<slug>" }
-3. Scaffold the project folder if missing:
-     php dashboard/artisan fahim:project:scaffold "<client>" "<project>"
-     OR call the MCP tool: fahim.scaffold-project-tool { id_or_slug: "<slug>" }
-   After scaffold, verify that `Projects/<slug>/docs/use-instructions.md` exists.
-   If it does not exist, the template instructions were not fetched — this is a
-   blocker. Call emit-activity-tool with event_type='blocker' and STOP.
+      fahim.get-project-tool { id_or_slug: "<slug>" }
+3. **Verify the project folder is already scaffolded.** The dashboard auto-scaffolds
+   when the human clicks "Start AI Agents". Confirm `Projects/<slug>/docs/use-instructions.md`
+   exists. If it does NOT exist, the dashboard step was skipped — STOP and ask the human
+   to click "Start AI Agents" in the dashboard first. Do NOT call scaffold manually.
 4. Bootstrap the repo if missing — see Workflows/git-workflow.md section 0.
 5. **CRITICAL — First task for any new project:**
    Before routing work to engineering roles, ensure they know:
-   - The project was scaffolded from a template repo
+   - The project was scaffolded from a template repo by the dashboard
    - They MUST read `Projects/<slug>/docs/use-instructions.md` before coding
    - They MUST follow the "Remove layers" and "Rename values" sections
    - They MUST delete example domains before building real features
