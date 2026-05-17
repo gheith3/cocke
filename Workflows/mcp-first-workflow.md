@@ -15,6 +15,29 @@
    The TaskObserver auto-emits `task_started` to the live feed.
 ```
 
+### ⚠️ FIRST TASK ON A NEW PROJECT — READ THE TEMPLATE INSTRUCTIONS
+
+Every Fahim project is scaffolded from a **stack template repo**. The repo's
+own `use-instructions.md` is fetched during scaffold and written to
+`Projects/<slug>/docs/use-instructions.md`.
+
+**Before writing any code on the first task for a new project:**
+
+1. **Read `Projects/<slug>/docs/use-instructions.md` end-to-end.**
+   If it is missing or empty, STOP. Call `emit-activity-tool` with
+   `event_type='blocker'` — the scaffold failed. Do NOT improvise.
+2. Follow the **"Remove layers"** section if your stack variant excludes
+   some layers (e.g. `laravel-dashboard-api` removes the Website layer).
+3. Follow the **"Rename project-specific values"** section — replace all
+   placeholders (APP_NAME, DB_DATABASE, project slug, etc.).
+4. Follow the **"Adding a New Domain"** standards (or equivalent) when
+   implementing real features. Delete example domains first.
+5. Run the template's test suite after every meaningful change.
+
+The instructions file is the **single source of truth** for how to use the
+template. The dashboard's stack record only tells you which repo to clone;
+the repo's own instructions tell you what to do next.
+
 ## 2. While Working
 
 ```

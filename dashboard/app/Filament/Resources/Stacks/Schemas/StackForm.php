@@ -68,9 +68,10 @@ class StackForm
                             ->helperText('If template is in a subfolder of a monorepo.'),
                         TextInput::make('instructions_url')
                             ->label('Instructions URL')
+                            ->required()
                             ->url()
                             ->placeholder('https://raw.githubusercontent.com/.../use-instructions.md')
-                            ->helperText("Raw URL to markdown file agents read after cloning. Usually the repo's use-instructions.md.")
+                            ->helperText("REQUIRED. Raw URL to markdown file agents read after cloning. Usually the repo's use-instructions.md.")
                             ->columnSpanFull(),
                     ]),
 

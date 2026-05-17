@@ -106,7 +106,7 @@ class ProjectScaffoldService
         }
 
         // ── 2. Fetch and write instructions ──────────────────────────
-        $instructionsPath = $this->writeInstructions($project, $base);
+        $instructionsPath = $this->writeInstructions($project, $base, $report);
         if ($instructionsPath) {
             $report['files_created'][] = $instructionsPath;
         }
@@ -174,19 +174,26 @@ class ProjectScaffoldService
 
     // ── Instructions ───────────────────────────────────────────────
 
-    private function writeInstructions(Project $project, string $base): ?string
+    private function writeInstructions(Project $project, string $base, array &$report): ?string
     {
         $instructions = [];
 
         foreach ($project->projectStacks as $assignment) {
             $stack = $assignment->stack;
-            if (! $stack?->instructions_url) continue;
+            if (! $stack?->instructions_url) {
+                $report['warnings'][] = "Stack {$stack->name} has no instructions_url — agent will have no guide.";
+                continue;
+            }
 
             try {
                 $response = Http::timeout(15)->withOptions(['verify' => false])->get($stack->instructions_url);
-                if (! $response->successful()) continue;
+                if (! $response->successful()) {
+                    $report['warnings'][] = "Failed to fetch instructions for {$stack->name}: HTTP {$response->status()}";
+                    continue;
+                }
                 $content = $response->body();
             } catch (\Throwable $e) {
+                $report['warnings'][] = "Failed to fetch instructions for {$stack->name}: {$e->getMessage()}";
                 continue;
             }
 

@@ -51,7 +51,18 @@ Trigger: `Start project: <slug>` or a lone slug like `polyglot-language-school-w
      fahim.get-project-tool { id_or_slug: "<slug>" }
 3. Scaffold the project folder if missing:
      php dashboard/artisan fahim:project:scaffold "<client>" "<project>"
+     OR call the MCP tool: fahim.scaffold-project-tool { id_or_slug: "<slug>" }
+   After scaffold, verify that `Projects/<slug>/docs/use-instructions.md` exists.
+   If it does not exist, the template instructions were not fetched — this is a
+   blocker. Call emit-activity-tool with event_type='blocker' and STOP.
 4. Bootstrap the repo if missing — see Workflows/git-workflow.md section 0.
+5. **CRITICAL — First task for any new project:**
+   Before routing work to engineering roles, ensure they know:
+   - The project was scaffolded from a template repo
+   - They MUST read `Projects/<slug>/docs/use-instructions.md` before coding
+   - They MUST follow the "Remove layers" and "Rename values" sections
+   - They MUST delete example domains before building real features
+   Include this in the task description when creating the first engineering task.
 5. Route work to roles per AGENTS.md section 4 (New Client Project):
    - @Product-Manager  -> writes PRD
    - @CTO + @Tech-Lead -> approve architecture
