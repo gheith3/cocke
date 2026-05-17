@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(php artisan *)",
+      "Bash(php -l app/Models/Project.php)",
+      "Bash(php -l app/Filament/Resources/Projects/ProjectResource.php)",
+      "Bash(php -l app/Filament/Resources/Projects/RelationManagers/TasksRelationManager.php)",
+      "Bash(php -l app/Filament/Resources/Projects/RelationManagers/MilestonesRelationManager.php)",
+      "Bash(php -l app/Filament/Resources/Projects/RelationManagers/DecisionsRelationManager.php)",
+      "Bash(php -l app/Filament/Resources/Projects/RelationPages/ProjectOverviewPage.php)",
+      "Bash(xargs cat *)"
+    ]
+  }
+}

@@ -376,6 +376,43 @@ This invokes `App\Services\ProjectGuard` and reports:
 The dashboard launch action also calls `ProjectGuard::canLaunch()` and will
 refuse to launch with non-empty blockers.
 
+### Stack Template System
+
+Projects are scaffolded from **stack template repos** (not generated from scratch).
+
+**How it works:**
+1. The dashboard stores **Stack** records with:
+   - `template_repo_url` — GitHub repo to clone (e.g. `https://github.com/gheith3/LaravelWithDashboard`)
+   - `template_repo_branch` — branch to clone (usually `main`)
+   - `instructions_url` — raw URL to a markdown file the agent reads after clone
+
+2. When a project is assigned a stack, the scaffold service:
+   - Clones the template repo (depth 1, specified branch)
+   - Strips `.git` so it's a clean project
+   - Fetches `instructions_url` and writes it to `docs/use-instructions.md`
+   - Writes `docs/stack.md` with a summary of assigned stacks + infrastructure
+
+3. The agent then reads `docs/use-instructions.md` and follows it **literally**.
+
+**Current Laravel template:** `gheith3/LaravelWithDashboard`
+- Repo root contains: `backend/` (Laravel app), `docker-compose.yml`, `docker-compose.prod.yml`, `.github/workflows/`, `use-instructions.md`
+- The agent gets the entire devops setup, not just the app
+- Three variants in the dashboard:
+  - `laravel-dashboard-website` — Filament admin + Livewire public pages
+  - `laravel-dashboard-api` — Filament admin + JWT REST API
+  - `laravel-dashboard-website-api` — All three layers (fullstack)
+- All variants share the same repo; the agent removes layers per the instructions
+
+**Agent workflow after scaffold:**
+```
+1. Read docs/use-instructions.md (the canonical guide for this stack)
+2. Follow the "Remove layers" section if the stack variant excludes some layers
+3. Follow the "Rename project-specific values" section (APP_NAME, DB_DATABASE, etc.)
+4. Delete the example Post/Comment/Tag domain
+5. Follow the "Adding a New Domain" standards for the actual project features
+6. Run tests: php artisan test --testsuite=Feature
+```
+
 ### Project Infrastructure Bootstrap
 
 Every new project scaffolded with `php artisan fahim:project:scaffold` now

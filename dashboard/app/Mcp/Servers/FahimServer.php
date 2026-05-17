@@ -30,6 +30,7 @@ use App\Mcp\Tools\MarkUpdateDoneTool;
 use App\Mcp\Tools\PeekRoleQueueTool;
 use App\Mcp\Tools\RemoveWorktreeTool;
 use App\Mcp\Tools\ResumeProjectTool;
+use App\Mcp\Tools\ScaffoldProjectTool;
 use App\Mcp\Tools\SetProjectPhaseTool;
 use App\Mcp\Tools\UpdateTaskStatusTool;
 use App\Mcp\Tools\UploadAssetFromPathTool;
@@ -40,7 +41,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Attributes\Version;
 
 #[Name('Fahim Server')]
-#[Version('0.8.0')]
+#[Version('0.9.0')]
 #[Instructions(<<<'TXT'
 This is the Fahim AI-Led Software Company control plane.
 
@@ -104,6 +105,11 @@ Git worktrees (parallel-subagent isolation)
   - remove-worktree-tool      : git worktree remove + prune + soft-delete row.
                                 Refuses if dirty unless force=true. Optionally
                                 deletes the local branch (remote untouched).
+
+Scaffolding (clone template repos)
+  - scaffold-project-tool     : clone template repos for all assigned stacks,
+                                fetch instructions_url, write docs/use-instructions.md
+                                + docs/stack.md. Returns full report.
 
 ## Mandatory workflow
 
@@ -196,6 +202,9 @@ class FahimServer extends Server
         CreateWorktreeTool::class,
         ListWorktreesTool::class,
         RemoveWorktreeTool::class,
+
+        // Project scaffolding (clone template repos)
+        ScaffoldProjectTool::class,
     ];
 
     protected array $resources = [

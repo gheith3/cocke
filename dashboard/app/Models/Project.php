@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -92,7 +93,7 @@ class Project extends Model
                 $project->slug = static::generateUniqueSlug($project->name);
             }
             if (empty($project->agent_status)) {
-                $project->agent_status = AgentStatus::Draft->value;
+                $project->agent_status = AgentStatus::Draft;
             }
         });
 
@@ -245,6 +246,32 @@ PROMPT;
     public function activity(): HasMany
     {
         return $this->hasMany(ProjectActivity::class)->orderBy('occurred_at', 'desc');
+    }
+
+    public function projectStacks(): HasMany
+    {
+        return $this->hasMany(ProjectStack::class)->orderBy('order');
+    }
+
+    public function stacks(): BelongsToMany
+    {
+        return $this->belongsToMany(Stack::class, 'project_stacks')
+            ->withPivot('component_role', 'component_name', 'repo_subpath', 'overrides', 'extra_dependencies', 'order')
+            ->withTimestamps()
+            ->orderBy('project_stacks.order');
+    }
+
+    public function projectInfrastructure(): HasMany
+    {
+        return $this->hasMany(ProjectInfrastructure::class)->orderBy('order');
+    }
+
+    public function infrastructureComponents(): BelongsToMany
+    {
+        return $this->belongsToMany(InfrastructureComponent::class, 'project_infrastructure')
+            ->withPivot('alias', 'overrides', 'is_managed', 'external_provider', 'order')
+            ->withTimestamps()
+            ->orderBy('project_infrastructure.order');
     }
 
     public function scopeActive($query)

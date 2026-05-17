@@ -25,6 +25,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             CompanyInfoSeeder::class,
             TemplateIndexSeeder::class,
+            StackSeeder::class,
         ]);
     }
 }
