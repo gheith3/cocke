@@ -59,7 +59,7 @@ class CompleteMilestoneTool extends Tool
         return Response::structured([
             'milestone_id' => $milestone->id,
             'name'         => $milestone->name,
-            'status'       => $milestone->status,
+            'status'       => $milestone->status?->value ?? $milestone->status,
             'completed_at' => optional($milestone->completed_at)->toIso8601String(),
             'message'      => 'Milestone marked completed.',
         ]);

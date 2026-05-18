@@ -65,6 +65,9 @@ class MarkUpdateDoneTool extends Tool
             default                         => 'update_status_changed',
         };
 
+        $prevRaw = $update->getOriginal('status');
+        $previousStatus = $prevRaw instanceof ProjectUpdateStatus ? $prevRaw->value : (string) $prevRaw;
+
         try {
             $broadcaster->emit(
                 $project,
@@ -73,7 +76,7 @@ class MarkUpdateDoneTool extends Tool
                 sprintf('Update "%s" marked %s', $update->title, $newStatus->value),
                 [
                     'update_id'        => $update->id,
-                    'previous_status'  => $update->getOriginal('status'),
+                    'previous_status'  => $previousStatus,
                     'new_status'       => $newStatus->value,
                     'resolution_notes' => $resolutionNotes,
                 ]

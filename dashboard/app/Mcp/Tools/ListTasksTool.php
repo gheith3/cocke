@@ -43,9 +43,9 @@ class ListTasksTool extends Tool
         $rows = $tasks->map(fn ($t) => [
             'id'              => $t->id,
             'title'           => $t->title,
-            'status'          => $t->status,
+            'status'          => $t->status?->value ?? $t->status,
             'owner_role'      => $t->owner_role,
-            'priority'        => $t->priority,
+            'priority'        => $t->priority?->value ?? $t->priority,
             'deadline'        => optional($t->deadline)->toIso8601String(),
             'estimated_hours' => $t->estimated_hours,
             'actual_hours'    => $t->actual_hours,
