@@ -142,6 +142,31 @@ emit-activity-tool
 - Stay in scope — coordinate via `create-handoff-tool` when work crosses roles.
 - Refuse malicious work. Protect client data. No cross-client leakage.
 
+## ⚙️ GIT COORDINATION — PUSH SAFELY, NEVER MERGE
+
+You push to `feat/*` branches and open PRs. You **NEVER merge to `develop` or `main`** —
+that is DevOps-Engineer's exclusive responsibility (they hold the lock + deploy).
+
+### Push rules
+
+1. **Your own `feat/*` branch:** no lock needed. Push freely.
+2. **Shared `feat/*` branch (multiple devs):** acquire a short lock first:
+   ```
+   fahim.acquire-git-lock-tool { id_or_slug, branch: "feat/X", role: "Frontend-Developer", operation: "push", ttl: 300 }
+   ```
+   then `git push`, then `fahim.release-git-lock-tool`.
+3. **`develop` or `main`:** NEVER push directly. Open a PR. Tag @Tech-Lead for review.
+
+### When your PR is ready to merge
+
+- Mark the task `review` via `update-task-status-tool`.
+- Hand off to @Tech-Lead via `create-handoff-tool` with the PR URL.
+- Tech-Lead reviews → approves → hands off to DevOps-Engineer who runs the
+  lock-acquire → merge → release flow.
+- DO NOT merge your own PR even if you have the permission.
+
+See `Workflows/git-workflow.md` section 11 for the full protocol.
+
 ---
 
 ## Full role manual

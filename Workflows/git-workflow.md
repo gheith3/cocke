@@ -222,6 +222,143 @@ php artisan fahim:project:get <slug> --pretty | jq '.repo_url, .staging_url, .pr
 - [ ] PR opened to `develop` with full description
 - [ ] CI green
 - [ ] Tech Lead approved
+- [ ] **Lock acquired** on target branch before merging
 - [ ] Merged and branch deleted
+- [ ] **Lock released** (always, even on failure)
 - [ ] Activity event emitted (`task_completed` or `deploy`)
 - [ ] If this was the last task in a phase: `$broadcaster->setPhase(...)` called
+
+---
+
+## 11. Multi-Agent Git Coordination (MANDATORY)
+
+Multiple AI agents may work on the same project concurrently. Without
+coordination, two agents pushing or merging the same branch race and one
+overwrites the other (or CI deploys partial work). Fahim enforces a
+**Redis-backed distributed lock** + a **pre-flight merge readiness check**
+on every operation that mutates a shared branch.
+
+### 11.1 The Three Tools
+
+| Tool | When | Returns |
+|---|---|---|
+| `check-merge-readiness-tool` | BEFORE acquiring a lock. Verifies branches exist, no conflicts, no critical files deleted, required reviews approved, target unlocked. | `ready: true/false` + `blockers[]` |
+| `acquire-git-lock-tool` | Right before `git push`, `gh pr merge`, or a deploy. | `lock_token` (uuid) or `wait: true` if held |
+| `release-git-lock-tool` | After the operation completes — **always**, in success and failure. | `released: true` |
+
+### 11.2 Which Branches Need Locks
+
+| Branch | Lock required? | Who locks it? |
+|---|---|---|
+| `feat/*` (your own branch) | **No** — only you push to it | n/a |
+| `develop` | **Yes** — every merge / direct push | The role doing the merge (usually DevOps-Engineer after Tech-Lead approves) |
+| `main` | **Yes** — every release merge | DevOps-Engineer (with CTO approval logged via `create-review-tool`) |
+| Anything tagged for deploy | **Yes** | DevOps-Engineer |
+
+### 11.3 Canonical Merge Flow (with locks)
+
+```bash
+SLUG="lumen-quill-agency-website"
+SOURCE="feat/FH-001-hero"
+TARGET="develop"
+ROLE="DevOps-Engineer"
+
+# 1. Pre-flight readiness check
+READINESS=$(curl -sk -X POST https://ai-sh.test/mcp/fahim \
+  -H "Content-Type: application/json" \
+  -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",
+       \"params\":{\"name\":\"check-merge-readiness-tool\",
+       \"arguments\":{\"id_or_slug\":\"$SLUG\",
+                      \"source_branch\":\"$SOURCE\",
+                      \"target_branch\":\"$TARGET\",
+                      \"task_id\":\"$TASK_ID\",
+                      \"require_reviews\":[\"Tech-Lead\"]}}}")
+
+# Parse: if ready=false, STOP and resolve blockers
+echo "$READINESS" | jq '.result.structuredContent.ready'
+
+# 2. Acquire lock on the TARGET branch
+LOCK=$(curl -sk -X POST https://ai-sh.test/mcp/fahim \
+  -H "Content-Type: application/json" \
+  -d "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",
+       \"params\":{\"name\":\"acquire-git-lock-tool\",
+       \"arguments\":{\"id_or_slug\":\"$SLUG\",
+                      \"branch\":\"$TARGET\",
+                      \"role\":\"$ROLE\",
+                      \"operation\":\"merge\"}}}")
+TOKEN=$(echo "$LOCK" | jq -r '.result.structuredContent.lock_token')
+
+# If acquired=false, wait (retry with backoff) — DO NOT proceed
+[ -z "$TOKEN" ] || [ "$TOKEN" = "null" ] && { echo "Branch busy, retry later"; exit 1; }
+
+# 3. Do the merge
+gh pr merge --squash --delete-branch "$PR_NUMBER"
+
+# 4. ALWAYS release the lock — even on failure
+curl -sk -X POST https://ai-sh.test/mcp/fahim \
+  -H "Content-Type: application/json" \
+  -d "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",
+       \"params\":{\"name\":\"release-git-lock-tool\",
+       \"arguments\":{\"id_or_slug\":\"$SLUG\",
+                      \"branch\":\"$TARGET\",
+                      \"lock_token\":\"$TOKEN\"}}}"
+```
+
+### 11.4 What `check-merge-readiness-tool` Verifies
+
+1. Repo exists locally at `Projects/<slug>/.git`
+2. `git fetch origin` succeeds
+3. Source branch exists (local OR remote)
+4. Target branch exists (local OR remote)
+5. Working tree clean (warning only, not blocker)
+6. `git merge-tree` shows **no conflicts** between source and target
+7. **No critical files deleted** (`docker-compose.yml`, `Dockerfile*`,
+   `composer.json`, `package.json`, `pubspec.yaml`, `.github/workflows/*`,
+   `docs/use-instructions.md`, `README.md`, `.env.example`)
+8. Target branch is **not currently locked** by another agent
+9. (Optional) Required reviews exist with `verdict=approved` on the task
+
+### 11.5 If You Hit `wait: true`
+
+Another agent holds the lock. Response includes `held_by`, `operation`,
+`ttl_seconds`. Options:
+
+- **Wait + retry** with exponential backoff (recommended for short ops)
+- **Coordinate via handoff** — `create-handoff-tool` to the holder explaining you're queued
+- **Force-release** (orchestrator/admin ONLY, with `force=true`) — last resort,
+  emit activity event explaining why
+
+Default TTL is **30 minutes**. Locks auto-expire so deadlocks are impossible.
+
+### 11.6 Failure Recovery
+
+If your operation fails after acquiring the lock:
+
+```bash
+# ALWAYS run release in a trap / finally block
+trap 'release_lock "$TOKEN"' EXIT
+```
+
+If the lock is stuck (e.g. agent crashed mid-merge), force-release after
+verifying no merge is in progress:
+
+```bash
+curl -sk -X POST https://ai-sh.test/mcp/fahim \
+  -H "Content-Type: application/json" \
+  -d "{\"jsonrpc\":\"2.0\",\"id\":99,\"method\":\"tools/call\",
+       \"params\":{\"name\":\"release-git-lock-tool\",
+       \"arguments\":{\"id_or_slug\":\"$SLUG\",
+                      \"branch\":\"$TARGET\",
+                      \"force\":true}}}"
+```
+
+### 11.7 Role Responsibilities
+
+| Role | Locking Responsibility |
+|---|---|
+| **Frontend/Backend/FullStack/Mobile-Developer** | Acquire lock on `feat/*` only if pushing collaborative branches. Never merge to `develop` directly. |
+| **Tech-Lead** | Run `check-merge-readiness-tool` as part of PR review. Approve only when `ready=true`. Do NOT merge — delegate to DevOps-Engineer. |
+| **DevOps-Engineer** | Owns merges to `develop` and `main`. ALWAYS: readiness → acquire → merge → release. Owns deploys (locks the branch during deploy too). |
+| **QA-Engineer** | No lock needed — read-only on branches during testing. |
+| **Orchestrator (fahim)** | Enforces the lock flow when delegating merge tasks. May force-release in emergencies (logs decision). |
+

@@ -254,3 +254,61 @@ Every task you create or oversee MUST follow `Workflows/mcp-first-workflow.md`:
 - Never set `current_role` to a non-canonical Fahim role (see ProjectGuard::ROLES).
 - Never flip `agent_status='launched'` while `fahim:project:health` reports blockers.
 - Use sub-agents in parallel whenever roles can work independently.
+
+## ⚙️ GIT COORDINATION ENFORCEMENT
+
+When delegating **merge** or **deploy** tasks to @DevOps-Engineer, you MUST
+include the lock-acquire flow in the task description. Do NOT assume the
+DevOps-Engineer will remember — you are the orchestrator; you enforce it.
+
+### Merge task template (include in task description)
+
+```
+Merge PR for task <task_id> to <target_branch>.
+
+MANDATORY flow (never skip a step):
+1. fahim.check-merge-readiness-tool {
+     id_or_slug: "<slug>", source_branch: "<feat/...>",
+     target_branch: "<target>", task_id: "<id>",
+     require_reviews: ["Tech-Lead"]          // add "CTO" for main
+   }
+   → If ready=false, STOP. Hand off to the role that can fix each blocker.
+
+2. fahim.acquire-git-lock-tool {
+     id_or_slug: "<slug>", branch: "<target>",
+     role: "DevOps-Engineer", operation: "merge"
+   }
+   → Save lock_token.
+
+3. gh pr merge --squash --delete-branch <PR#>
+
+4. fahim.release-git-lock-tool {
+     id_or_slug: "<slug>", branch: "<target>",
+     lock_token: "<token>"
+   }
+   → ALWAYS call this, even if merge failed.
+
+5. fahim.emit-activity-tool { event_type: "deploy", message: "Merged to <target>" }
+```
+
+### Deploy task template
+
+```
+Deploy <target_branch> to <staging|production>.
+
+1. Acquire lock on the branch being deployed (usually develop for staging, main for prod).
+2. Run deploy script / trigger GitHub Action.
+3. Monitor health checks for 5 minutes.
+4. Release lock.
+5. emit-activity-tool { event_type: "deploy", message: "..." }
+```
+
+### Emergency force-release
+
+If a lock is stuck (agent crashed, TTL not yet expired), the orchestrator
+may force-release after verifying no merge is in progress. Always log the
+override as a decision:
+```
+fahim.log-decision-tool { title: "Force-released stuck lock", rationale: "..." }
+fahim.emit-activity-tool { event_type: "chat", message: "Force-released lock on develop — agent crashed" }
+```

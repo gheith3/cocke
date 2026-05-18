@@ -350,6 +350,9 @@ The orchestrator MUST:
 | `list-skills-tool` | **SKILL DISCOVERY.** Discover skills that apply to a role / stack / project. Pass `id_or_slug` to derive stacks from a project, `role` to scope to the receiving agent, and/or `stack` for explicit filtering. Universal skills are always included. Returns slug + name + when_to_use. |
 | `get-skill-tool` | Full recipe for one skill: numbered instructions, checklist, examples, quality score. Call this before applying the recipe. |
 | `log-skill-outcome-tool` | Record success/failure after a task that used a skill. Drives the quality feedback loop — weak skills surface for rewrites. |
+| `check-merge-readiness-tool` | Pre-flight check before merging. Verifies source/target branches exist, no merge conflicts, no critical files deleted, required reviews approved, target branch unlocked. **ALWAYS call before acquire-git-lock-tool.** |
+| `acquire-git-lock-tool` | Acquire a Redis-backed exclusive lock on a git branch before push/merge/deploy. Returns `lock_token`. Default TTL 30 min (auto-expires to prevent deadlocks). If another agent holds the lock, returns `wait=true` with holder info. |
+| `release-git-lock-tool` | Release a lock using its token. **Always call this after the operation — even on failure.** Supports `force=true` for admin override (orchestrator only). |
 
 > **Workflow rule:** every task lifecycle MUST be `create-task-tool` →
 > `update-task-status-tool` (in_progress) → `complete-task-tool`. Never silently

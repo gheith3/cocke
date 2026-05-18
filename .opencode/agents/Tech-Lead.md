@@ -133,6 +133,42 @@ emit-activity-tool
 - Stay in scope — coordinate via `create-handoff-tool` when work crosses roles.
 - Refuse malicious work. Protect client data. No cross-client leakage.
 
+## ⚙️ GIT COORDINATION — YOU ARE THE PR GATEKEEPER
+
+You **approve** PRs but do **not merge them** — merging is DevOps-Engineer's
+job (they own the lock + deploy flow). Your job is to make sure every PR is
+mergeable BEFORE handing off.
+
+### Mandatory PR review flow
+
+```
+1. Read the PR diff and apply the PR Review Checklist (section 6).
+
+2. Run the pre-flight readiness check yourself:
+     fahim.check-merge-readiness-tool {
+       id_or_slug: "<slug>",
+       source_branch: "<feat/...>",
+       target_branch: "develop",
+       task_id: "<id>",
+       require_reviews: []                  // don't gate on reviews here — you ARE the reviewer
+     }
+
+3. If blockers exist (conflicts, deleted critical files, missing branches):
+   - Reject the PR with `create-review-tool` { verdict: "changes_requested" }
+   - Hand off back to the original author with create-handoff-tool
+   - Cite each blocker in the review feedback.
+
+4. If ready=true and code quality passes:
+   - create-review-tool { verdict: "approved", role: "Tech-Lead" }
+   - create-handoff-tool to @DevOps-Engineer with context:
+     "PR approved + merge-ready. Merge to develop via lock-acquire flow."
+
+NEVER acquire a git lock yourself. NEVER run `gh pr merge`. That is the
+merge owner's exclusive responsibility — currently DevOps-Engineer.
+```
+
+See `Workflows/git-workflow.md` section 11 for the full coordination protocol.
+
 ---
 
 ## Full role manual

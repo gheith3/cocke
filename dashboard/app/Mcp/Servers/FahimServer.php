@@ -24,6 +24,8 @@ use App\Mcp\Tools\ListAssetsTool;
 use App\Mcp\Tools\ListPendingUpdatesTool;
 use App\Mcp\Tools\ListProjectsTool;
 use App\Mcp\Tools\ListRoleQueuesTool;
+use App\Mcp\Tools\AcquireGitLockTool;
+use App\Mcp\Tools\CheckMergeReadinessTool;
 use App\Mcp\Tools\ListSkillsTool;
 use App\Mcp\Tools\ListTasksTool;
 use App\Mcp\Tools\ListWorktreesTool;
@@ -31,6 +33,7 @@ use App\Mcp\Tools\LogDecisionTool;
 use App\Mcp\Tools\LogSkillOutcomeTool;
 use App\Mcp\Tools\MarkUpdateDoneTool;
 use App\Mcp\Tools\PeekRoleQueueTool;
+use App\Mcp\Tools\ReleaseGitLockTool;
 use App\Mcp\Tools\RemoveWorktreeTool;
 use App\Mcp\Tools\ResumeProjectTool;
 use App\Mcp\Tools\ScaffoldProjectTool;
@@ -44,7 +47,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Attributes\Version;
 
 #[Name('Fahim Server')]
-#[Version('0.10.0')]
+#[Version('0.11.0')]
 #[Instructions(<<<'TXT'
 This is the Fahim AI-Led Software Company control plane.
 
@@ -131,6 +134,21 @@ Skill library (verified, stack/role-aware recipes)
                                 a skill. Builds a quality signal over time so
                                 weak skills can be rewritten / demoted.
 
+Git coordination (multi-agent safety)
+  - check-merge-readiness-tool: pre-flight check before merging. Verifies the
+                                source branch exists, no conflicts, no critical
+                                files would be deleted, required reviews are
+                                approved, and the target branch is unlocked.
+                                ALWAYS call before acquire-git-lock-tool.
+  - acquire-git-lock-tool     : acquire an exclusive Redis-backed lock on a
+                                branch before push/merge/deploy. Returns a
+                                lock_token. Default TTL 30 min (auto-expires
+                                to prevent deadlocks). If another agent holds
+                                the lock, returns wait=true with holder info.
+  - release-git-lock-tool     : release a lock using its token. Always call in
+                                a finally-style flow — even if the operation
+                                failed — so other agents are not blocked.
+
 ## Mandatory workflow
 
 1. "Start project: <slug>"
@@ -168,8 +186,12 @@ Skill library (verified, stack/role-aware recipes)
 7. Wrapping a phase
    → complete-milestone-tool → set-project-phase-tool (next phase)
 
-8. Deploying
-   → emit-activity-tool(event_type=deploy)
+8. Pushing / merging / deploying — multi-agent SAFE flow
+   → check-merge-readiness-tool (source → target)
+   → acquire-git-lock-tool (target branch)
+   → do the push / merge / deploy
+   → release-git-lock-tool (always — even on failure)
+   → emit-activity-tool(event_type=deploy) for deploys
 
 9. Project launched
    → set-project-phase-tool(agent_status=launched)
@@ -247,6 +269,11 @@ class FahimServer extends Server
         ListSkillsTool::class,
         GetSkillTool::class,
         LogSkillOutcomeTool::class,
+
+        // Git coordination (multi-agent safety)
+        CheckMergeReadinessTool::class,
+        AcquireGitLockTool::class,
+        ReleaseGitLockTool::class,
     ];
 
     protected array $resources = [

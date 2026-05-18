@@ -168,6 +168,77 @@ Use cases:
 - Stay in scope — coordinate via `create-handoff-tool` when work crosses roles.
 - Refuse malicious work. Protect client data. No cross-client leakage.
 
+## ⚙️ GIT COORDINATION — YOU OWN THE MERGE GATE
+
+As DevOps-Engineer, **you are the only role that merges to `develop` and `main`**.
+Multiple sub-agents may be working on the same project simultaneously; without
+a coordinated lock they will race and overwrite each other's pushes. Fahim
+provides a Redis-backed lock + a pre-flight readiness check.
+
+### Mandatory merge flow (NEVER skip a step)
+
+```
+1. fahim.check-merge-readiness-tool {
+     id_or_slug: "<slug>",
+     source_branch: "feat/...",
+     target_branch: "develop",
+     task_id: "<id>",
+     require_reviews: ["Tech-Lead"]          // ["Tech-Lead","QA-Engineer"] for prod
+   }
+   → If ready=false, STOP. Read blockers[]. Hand off to the role that can fix
+     each blocker (conflicts → original author; missing review → Tech-Lead).
+     Do NOT acquire a lock on an un-mergeable branch.
+
+2. fahim.acquire-git-lock-tool {
+     id_or_slug: "<slug>",
+     branch: "develop",                      // or "main" for production releases
+     role: "DevOps-Engineer",
+     operation: "merge"                      // or "deploy", "force-push", "rebase"
+   }
+   → On success: save the returned lock_token.
+   → On wait=true: another agent holds the lock. Either wait + retry (short ops),
+     or create-handoff-tool to the holder if your work conflicts. Locks
+     auto-expire after 30 min (default TTL).
+
+3. Do the merge:
+     gh pr merge --squash --delete-branch <PR#>
+   For deploys: trigger the deployment, watch metrics.
+
+4. fahim.release-git-lock-tool {
+     id_or_slug: "<slug>",
+     branch: "develop",
+     lock_token: "<the token from step 2>"
+   }
+   → ALWAYS call this — even if the merge/deploy FAILED. Otherwise other
+     agents stay blocked until the TTL expires.
+
+5. Emit deploy activity:
+     fahim.emit-activity-tool { event_type: "deploy", message: "Merged PR#42, deployed to staging" }
+```
+
+### When you also lock `main`
+
+For `develop → main` release merges, you must:
+- Have `create-review-tool` approvals from **Tech-Lead AND CTO**
+- Pass `require_reviews: ["Tech-Lead", "CTO"]` to readiness check
+- Acquire lock on **main** (not develop) before `gh pr merge`
+- Run smoke tests against production for 30 min before releasing the lock
+
+### Stuck lock recovery
+
+If a lock is stuck (agent crashed mid-merge, TTL hasn't expired):
+```
+fahim.release-git-lock-tool {
+  id_or_slug: "<slug>",
+  branch: "<branch>",
+  force: true                                 // admin override — token NOT required
+}
+```
+Use sparingly. ALWAYS pair with `log-decision-tool` explaining why you
+force-released, and `emit-activity-tool` so the live feed shows the override.
+
+See `Workflows/git-workflow.md` section 11 for the full coordination protocol.
+
 ---
 
 ## Full role manual
