@@ -7,6 +7,8 @@ namespace App\Filament\Resources\Projects\RelationPages;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\ProjectActivity;
+use App\Models\SkillOutcome;
+use App\Models\SkillUsage;
 use BackedEnum;
 use Filament\Schemas\Schema;
 use gheith3\FilamentRelationPages\RelationPage;
@@ -52,6 +54,21 @@ class ProjectOverviewPage extends RelationPage
     public array $recentHandoffs = [];
 
     public array $reviewStats = ['total' => 0, 'approved' => 0, 'rejected' => 0];
+
+    // ── Skill usage (NEW) ────────────────────────────────────────────────────
+    // Tracks which skill recipes the agents loaded for this project, who
+    // loaded them, the outcome (success/fail), and the top recipes.
+    public array $skillStats = [
+        'total_fetches'   => 0,   // count of skill_usages rows for this project
+        'distinct_skills' => 0,   // unique skill_id count
+        'applied'         => 0,   // skill_outcomes rows for this project (any success)
+        'success_count'   => 0,
+        'success_rate'    => null,
+    ];
+    public array $topSkills        = [];  // top-N skills by fetch count
+    public array $skillsByRole     = [];  // [role => count]
+    public array $skillsByCategory = [];  // [category => count]
+    public array $recentSkillUses  = [];  // last N usages (for the side list)
 
     // ── RelationPage boilerplate ─────────────────────────────────────────────
 
@@ -138,6 +155,7 @@ class ProjectOverviewPage extends RelationPage
             'task_started'   => (function () {
                 // task already existed, just moved to in_progress — open count unchanged
             })(),
+            'skill_used'     => $this->bumpSkillStatsFromPayload($payload),
             default          => null,
         };
 
@@ -308,8 +326,137 @@ class ProjectOverviewPage extends RelationPage
                 ->toArray(),
         ];
 
+        // ── Skill usage (NEW) ────────────────────────────────────────────────
+        $this->loadSkillStats();
+
         // ── Redis hot-state ───────────────────────────────────────────────────
         $this->loadHotState();
+    }
+
+    /**
+     * Load skill usage + outcome rollups for this project.
+     * One method, ~5 small queries — runs only on wire:poll.60s.
+     */
+    private function loadSkillStats(): void
+    {
+        $projectId = $this->ownerRecord->id;
+
+        $usages = SkillUsage::query()->where('project_id', $projectId);
+
+        $totalFetches   = (clone $usages)->count();
+        $distinctSkills = (clone $usages)->distinct('skill_id')->count('skill_id');
+
+        $applied      = SkillOutcome::query()->where('project_id', $projectId)->count();
+        $successCount = SkillOutcome::query()->where('project_id', $projectId)->where('success', true)->count();
+
+        $this->skillStats = [
+            'total_fetches'   => $totalFetches,
+            'distinct_skills' => $distinctSkills,
+            'applied'         => $applied,
+            'success_count'   => $successCount,
+            'success_rate'    => $applied > 0 ? round($successCount / $applied, 2) : null,
+        ];
+
+        // Top skills by fetch count — join with skills for name + category + role
+        $this->topSkills = SkillUsage::query()
+            ->selectRaw('skill_usages.skill_id, COUNT(*) as fetches,
+                MAX(skill_usages.occurred_at) as last_used,
+                skills.slug, skills.name, skills.category, skills.role, skills.priority')
+            ->join('skills', 'skills.id', '=', 'skill_usages.skill_id')
+            ->where('skill_usages.project_id', $projectId)
+            ->groupBy('skill_usages.skill_id', 'skills.slug', 'skills.name', 'skills.category', 'skills.role', 'skills.priority')
+            ->orderByDesc('fetches')
+            ->limit(8)
+            ->get()
+            ->map(fn ($row) => [
+                'slug'      => $row->slug,
+                'name'      => $row->name,
+                'category'  => $row->category,
+                'role'      => $row->role,
+                'priority'  => (int) $row->priority,
+                'fetches'   => (int) $row->fetches,
+                'last_used' => $row->last_used ? \Illuminate\Support\Carbon::parse($row->last_used)->diffForHumans() : null,
+            ])
+            ->toArray();
+
+        $this->skillsByRole = SkillUsage::query()
+            ->where('project_id', $projectId)
+            ->whereNotNull('role')
+            ->selectRaw('role, COUNT(*) as count')
+            ->groupBy('role')
+            ->orderByDesc('count')
+            ->pluck('count', 'role')
+            ->toArray();
+
+        $this->skillsByCategory = SkillUsage::query()
+            ->selectRaw('skills.category, COUNT(*) as count')
+            ->join('skills', 'skills.id', '=', 'skill_usages.skill_id')
+            ->where('skill_usages.project_id', $projectId)
+            ->groupBy('skills.category')
+            ->orderByDesc('count')
+            ->pluck('count', 'category')
+            ->toArray();
+
+        $this->recentSkillUses = SkillUsage::query()
+            ->with('skill:id,slug,name,category')
+            ->where('project_id', $projectId)
+            ->orderByDesc('occurred_at')
+            ->limit(8)
+            ->get()
+            ->map(fn ($u) => [
+                'skill_slug' => $u->skill?->slug,
+                'skill_name' => $u->skill?->name,
+                'category'   => $u->skill?->category,
+                'role'       => $u->role,
+                'action'     => $u->action,
+                'when'       => optional($u->occurred_at)->diffForHumans(),
+            ])
+            ->toArray();
+    }
+
+    /**
+     * Cheap counter increments when a skill_used event arrives over Reverb.
+     * No DB hit — we trust the broadcast payload.
+     */
+    private function bumpSkillStatsFromPayload(array $payload): void
+    {
+        $this->skillStats['total_fetches']++;
+
+        $slug = $payload['skill_slug'] ?? null;
+        $cat  = $payload['category']   ?? null;
+
+        if ($slug) {
+            $found = false;
+            foreach ($this->topSkills as &$row) {
+                if (($row['slug'] ?? null) === $slug) {
+                    $row['fetches']  = ($row['fetches'] ?? 0) + 1;
+                    $row['last_used'] = 'just now';
+                    $found = true;
+                    break;
+                }
+            }
+            unset($row);
+            if (! $found) {
+                array_unshift($this->topSkills, [
+                    'slug'      => $slug,
+                    'name'      => $payload['skill_name'] ?? $slug,
+                    'category'  => $cat,
+                    'role'      => $payload['role'] ?? null,
+                    'priority'  => (int) ($payload['priority'] ?? 50),
+                    'fetches'   => 1,
+                    'last_used' => 'just now',
+                ]);
+                $this->skillStats['distinct_skills']++;
+            }
+            // Keep the top-skills list bounded
+            usort($this->topSkills, fn ($a, $b) => ($b['fetches'] ?? 0) <=> ($a['fetches'] ?? 0));
+            $this->topSkills = array_slice($this->topSkills, 0, 8);
+        }
+
+        if ($cat) {
+            $this->skillsByCategory[$cat] = ($this->skillsByCategory[$cat] ?? 0) + 1;
+            arsort($this->skillsByCategory);
+        }
     }
 
     // ── Render ────────────────────────────────────────────────────────────────

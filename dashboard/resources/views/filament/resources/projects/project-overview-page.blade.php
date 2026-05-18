@@ -28,13 +28,16 @@
     {{-- ── Section 2: Health strip ─────────────────────────────────────────── --}}
     <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
         @php
+            $successPct = $skillStats['success_rate'] !== null
+                ? round($skillStats['success_rate'] * 100) . '%'
+                : '—';
             $health = [
                 ['Bugs',          $taskStats['bugs'],                                                    'warning', 'heroicon-o-bug-ant'],
                 ['Est. Hours',    number_format($taskStats['estimated_hours'], 1) . 'h',                'gray',    'heroicon-o-clock'],
                 ['Actual Hours',  number_format($taskStats['actual_hours'], 1) . 'h',                   'gray',    'heroicon-o-clock'],
-                ['Hours Logged',  number_format($totalHoursLogged, 1) . 'h',                            'info',    'heroicon-o-clipboard-document-check'],
                 ['Handoffs',      $handoffStats['total'] . ' (' . $handoffStats['pending'] . ' open)',   'warning', 'heroicon-o-arrow-right-on-rectangle'],
                 ['Reviews',       $reviewStats['total'] . ' (' . $reviewStats['approved'] . ' ✓)',        'success', 'heroicon-o-magnifying-glass-circle'],
+                ['Skills Loaded', $skillStats['total_fetches'] . ' (' . $skillStats['distinct_skills'] . ' unique · ' . $successPct . ' ✓)', 'primary', 'heroicon-o-academic-cap'],
             ];
         @endphp
         @foreach ($health as [$label, $value, $color, $icon])
@@ -328,6 +331,117 @@
                     @endforeach
                 </ul>
             @endif
+        </div>
+
+    </div>
+
+    {{-- ── Section 6b: Skills Applied (NEW) ───────────────────────────────── --}}
+    {{-- Which agent skill recipes have been loaded on this project, by whom,
+         and how often. Updates instantly on every skill_used Reverb event
+         emitted by the get-skill-tool MCP call. --}}
+    <div class="grid gap-6 lg:grid-cols-3">
+
+        <div class="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-900 lg:col-span-2">
+            <div class="mb-4 flex items-center justify-between">
+                <h3 class="flex items-center gap-2 text-base font-semibold text-gray-900 dark:text-white">
+                    <x-filament::icon icon="heroicon-o-academic-cap" class="h-5 w-5 text-primary-500" />
+                    Top Skills Applied
+                </h3>
+                <span class="text-xs text-gray-400">
+                    {{ $skillStats['total_fetches'] }} fetches · {{ $skillStats['distinct_skills'] }} unique
+                    @if ($skillStats['success_rate'] !== null)
+                        · {{ round($skillStats['success_rate'] * 100) }}% success
+                    @endif
+                </span>
+            </div>
+            @if (empty($topSkills))
+                <p class="text-sm text-gray-500">No skills loaded yet — agents will populate this as they pick up tasks.</p>
+            @else
+                @php $maxFetch = max(array_column($topSkills, 'fetches')); @endphp
+                <ul class="divide-y divide-gray-100 dark:divide-gray-800">
+                    @foreach ($topSkills as $sk)
+                        <li class="py-3">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center gap-2">
+                                        <span class="truncate text-sm font-medium text-gray-900 dark:text-white" title="{{ $sk['slug'] }}">
+                                            {{ $sk['name'] }}
+                                        </span>
+                                        @if ($sk['category'])
+                                            <x-filament::badge color="info" size="xs">{{ $sk['category'] }}</x-filament::badge>
+                                        @endif
+                                        @if ($sk['role'])
+                                            <x-filament::badge color="gray" size="xs">{{ $sk['role'] }}</x-filament::badge>
+                                        @endif
+                                    </div>
+                                    <div class="mt-1 flex items-center gap-2 text-xs text-gray-500">
+                                        <span class="font-mono">{{ $sk['slug'] }}</span>
+                                        @if ($sk['last_used'])
+                                            <span>· {{ $sk['last_used'] }}</span>
+                                        @endif
+                                    </div>
+                                    <div class="mt-1.5 h-1.5 w-full rounded-full bg-gray-100 dark:bg-gray-800">
+                                        <div class="h-1.5 rounded-full bg-primary-500"
+                                             style="width: {{ $maxFetch > 0 ? round($sk['fetches'] / $maxFetch * 100) : 0 }}%"></div>
+                                    </div>
+                                </div>
+                                <div class="shrink-0 text-right">
+                                    <div class="text-lg font-semibold text-gray-900 dark:text-white">{{ $sk['fetches'] }}</div>
+                                    <div class="text-xs text-gray-500">fetches</div>
+                                </div>
+                            </div>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </div>
+
+        <div class="space-y-6">
+            <div class="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-900">
+                <h3 class="mb-4 text-base font-semibold text-gray-900 dark:text-white">Skills by Category</h3>
+                @if (empty($skillsByCategory))
+                    <p class="text-sm text-gray-500">No data yet.</p>
+                @else
+                    @php $maxCat = max(array_values($skillsByCategory)); @endphp
+                    <div class="space-y-3">
+                        @foreach ($skillsByCategory as $cat => $count)
+                            <div class="space-y-1">
+                                <div class="flex items-center justify-between text-sm">
+                                    <span class="font-mono text-xs text-gray-700 dark:text-gray-300">{{ $cat }}</span>
+                                    <span class="font-semibold text-gray-900 dark:text-white">{{ $count }}</span>
+                                </div>
+                                <div class="h-1.5 w-full rounded-full bg-gray-100 dark:bg-gray-800">
+                                    <div class="h-1.5 rounded-full bg-info-500"
+                                         style="width: {{ $maxCat > 0 ? round($count / $maxCat * 100) : 0 }}%"></div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+
+            <div class="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-900">
+                <h3 class="mb-4 text-base font-semibold text-gray-900 dark:text-white">Skills by Role</h3>
+                @if (empty($skillsByRole))
+                    <p class="text-sm text-gray-500">No data yet.</p>
+                @else
+                    @php $maxRole = max(array_values($skillsByRole)); @endphp
+                    <div class="space-y-3">
+                        @foreach ($skillsByRole as $role => $count)
+                            <div class="space-y-1">
+                                <div class="flex items-center justify-between text-sm">
+                                    <span class="truncate text-xs text-gray-700 dark:text-gray-300">{{ $role }}</span>
+                                    <span class="font-semibold text-gray-900 dark:text-white">{{ $count }}</span>
+                                </div>
+                                <div class="h-1.5 w-full rounded-full bg-gray-100 dark:bg-gray-800">
+                                    <div class="h-1.5 rounded-full bg-success-500"
+                                         style="width: {{ $maxRole > 0 ? round($count / $maxRole * 100) : 0 }}%"></div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
         </div>
 
     </div>

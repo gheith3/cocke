@@ -56,6 +56,21 @@ class StackSeeder extends Seeder
                 'icon'                 => 'heroicon-o-server-stack',
                 'color'                => 'indigo',
             ],
+            [
+                'slug'                 => 'flutter-app',
+                'name'                 => 'Flutter Cross-Platform App',
+                'category'             => 'mobile_app',
+                'description'          => 'Flutter 3.x app with clean architecture, Riverpod state management, GoRouter navigation, Dio HTTP client, and Freezed models. Targets iOS + Android + Web from one codebase.',
+                'language'             => 'Dart',
+                'framework'            => 'Flutter 3.x + Riverpod + GoRouter + Dio',
+                'package_manager'      => 'pub',
+                'instructions_file'    => 'use-instructions.md',
+                'template_repo_url'    => 'https://github.com/gheith3/FlutterStarter',
+                'template_repo_branch' => 'main',
+                'template_repo_subpath' => null,
+                'icon'                 => 'heroicon-o-device-phone-mobile',
+                'color'                => 'sky',
+            ],
         ];
 
         foreach ($stacks as $stack) {

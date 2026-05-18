@@ -19,13 +19,16 @@ use App\Mcp\Tools\GetProjectHotStateTool;
 use App\Mcp\Tools\GetProjectPromptTool;
 use App\Mcp\Tools\GetProjectTool;
 use App\Mcp\Tools\GetRoleStatusTool;
+use App\Mcp\Tools\GetSkillTool;
 use App\Mcp\Tools\ListAssetsTool;
 use App\Mcp\Tools\ListPendingUpdatesTool;
 use App\Mcp\Tools\ListProjectsTool;
 use App\Mcp\Tools\ListRoleQueuesTool;
+use App\Mcp\Tools\ListSkillsTool;
 use App\Mcp\Tools\ListTasksTool;
 use App\Mcp\Tools\ListWorktreesTool;
 use App\Mcp\Tools\LogDecisionTool;
+use App\Mcp\Tools\LogSkillOutcomeTool;
 use App\Mcp\Tools\MarkUpdateDoneTool;
 use App\Mcp\Tools\PeekRoleQueueTool;
 use App\Mcp\Tools\RemoveWorktreeTool;
@@ -112,6 +115,22 @@ Scaffolding (clone template repos)
                                 docs/use-instructions.md + docs/stack.md.
                                 Returns full report.
 
+Skill library (verified, stack/role-aware recipes)
+  - list-skills-tool          : discover applicable skills. Pass id_or_slug to
+                                derive stacks from a project, role to scope to
+                                a receiving agent, or stack to filter explicitly.
+                                Universal skills (role/stack=null on the row)
+                                are always included. Returns slug + name +
+                                when_to_use so the orchestrator can cite slugs
+                                when delegating.
+  - get-skill-tool            : fetch the full recipe for one slug — numbered
+                                instructions + checklist + examples + quality
+                                score. Sub-agents call this for each cited slug
+                                before coding.
+  - log-skill-outcome-tool    : record success/failure after a task that used
+                                a skill. Builds a quality signal over time so
+                                weak skills can be rewritten / demoted.
+
 ## Mandatory workflow
 
 1. "Start project: <slug>"
@@ -127,10 +146,14 @@ Scaffolding (clone template repos)
      Pending updates go to the TOP of the plan (P0 — they're owner requests).
 
 2. Picking up a task
+   → list-skills-tool(role=<Your-Role>, id_or_slug=<project>)
+   → get-skill-tool for each cited skill (read instructions + checklist)
    → update-task-status-tool(status=in_progress) → emit-activity-tool(task_started)
 
 3. Finishing a task — NEVER just set status=completed
    → complete-task-tool with summary + deliverables + links (+ branch/PR/commit if code)
+   → log-skill-outcome-tool for each skill you applied (success=true on green,
+     success=false with notes if the recipe needs revision)
 
 4. Handing off to another role
    → create-handoff-tool (re-assigns owner + records context)
@@ -206,6 +229,11 @@ class FahimServer extends Server
 
         // Project scaffolding (clone template repos)
         ScaffoldProjectTool::class,
+
+        // Skill library (verified, stack/role-aware recipes)
+        ListSkillsTool::class,
+        GetSkillTool::class,
+        LogSkillOutcomeTool::class,
     ];
 
     protected array $resources = [

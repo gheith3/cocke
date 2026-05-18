@@ -36,6 +36,18 @@ class TaskObserver
             $this->redis->enqueueTask($task->owner_role, (string) $task->id);
         }
 
+        // Broadcast to the live dashboard feed (Reverb + project_activity row)
+        $this->broadcastActivity(
+            $task,
+            'task_created',
+            "Task created: {$task->title}",
+            [
+                'task_id'    => $task->id,
+                'owner_role' => $task->owner_role,
+                'priority'   => $task->priority?->value,
+            ]
+        );
+
         // If the task was spawned from a ProjectUpdate, flip the update's status
         // to `converted` (PM finished decomposing the update into tasks).
         if ($task->update_id) {
@@ -54,6 +66,18 @@ class TaskObserver
                 'from' => $task->getOriginal('owner_role'),
                 'to'   => $task->owner_role,
             ]);
+
+            $this->broadcastActivity(
+                $task,
+                'handoff',
+                "Task handed off: {$task->getOriginal('owner_role')} → {$task->owner_role}",
+                [
+                    'task_id'     => $task->id,
+                    'task_title'  => $task->title,
+                    'from'        => $task->getOriginal('owner_role'),
+                    'to'          => $task->owner_role,
+                ]
+            );
 
             if ($task->owner_role) {
                 $this->redis->enqueueTask($task->owner_role, (string) $task->id);
@@ -98,9 +122,69 @@ class TaskObserver
             $this->redis->incrementMetric('tasks:completed:today');
         }
 
+        // Broadcast to the live dashboard feed (Reverb + project_activity row)
+        $activityEventType = match ($new) {
+            TaskStatus::InProgress->value => 'task_started',
+            TaskStatus::Completed->value  => 'task_completed',
+            TaskStatus::Blocked->value    => 'blocker',
+            TaskStatus::Review->value     => 'review_requested',
+            TaskStatus::Cancelled->value  => 'task_cancelled',
+            default                       => 'status_update',
+        };
+
+        $messages = [
+            'task_started'      => "Started: {$task->title}",
+            'task_completed'    => "Completed: {$task->title}",
+            'blocker'           => "Blocked: {$task->title}",
+            'review_requested'  => "Review requested: {$task->title}",
+            'task_cancelled'    => "Cancelled: {$task->title}",
+            'status_update'     => "Status changed: {$task->title} ({$old} → {$new})",
+        ];
+
+        $this->broadcastActivity(
+            $task,
+            $activityEventType,
+            $messages[$activityEventType] ?? "Task status changed: {$task->title}",
+            [
+                'task_id'    => $task->id,
+                'task_title' => $task->title,
+                'from'       => $old,
+                'to'         => $new,
+            ]
+        );
+
         // Update parent ProjectUpdate state
         if ($task->update_id) {
             $this->promoteUpdate($task, fromCreate: false);
+        }
+    }
+
+    /**
+     * Emit a project_activity row + Reverb broadcast for a task lifecycle event.
+     * Swallows errors — the task_events row + Redis state are the source of truth;
+     * the live feed is best-effort.
+     */
+    protected function broadcastActivity(Task $task, string $eventType, string $message, array $payload = []): void
+    {
+        if (! $task->project_id) {
+            return;
+        }
+
+        try {
+            $project = $task->project;
+            if (! $project) {
+                return;
+            }
+
+            $this->broadcaster->emit(
+                $project,
+                $task->owner_role ?? 'system',
+                $eventType,
+                $message,
+                $payload
+            );
+        } catch (\Throwable $e) {
+            // Swallow — task_events + Redis already captured the state.
         }
     }
 

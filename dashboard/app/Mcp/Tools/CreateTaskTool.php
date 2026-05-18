@@ -11,7 +11,7 @@ use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Tool;
 
-#[Description('Create a new task on a Fahim project. Owner role must match a known Fahim role (Frontend-Developer, Backend-Developer, UI-UX-Designer, QA-Engineer, DevOps-Engineer, etc.). The TaskObserver auto-emits task_started events if status=in_progress and pushes to the role queue in Redis.')]
+#[Description('Create a new task on a Fahim project. Owner role must match a known Fahim role (Frontend-Developer, Backend-Developer, UI-UX-Designer, QA-Engineer, DevOps-Engineer, etc.). The TaskObserver auto-emits task_created + pushes to the role queue in Redis. Call update-task-status-tool(status=in_progress) to trigger task_started.')]
 class CreateTaskTool extends Tool
 {
     use ResolvesProject;

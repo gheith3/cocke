@@ -8,7 +8,10 @@
       "Bash(php -l app/Filament/Resources/Projects/RelationManagers/MilestonesRelationManager.php)",
       "Bash(php -l app/Filament/Resources/Projects/RelationManagers/DecisionsRelationManager.php)",
       "Bash(php -l app/Filament/Resources/Projects/RelationPages/ProjectOverviewPage.php)",
-      "Bash(xargs cat *)"
+      "Bash(xargs cat *)",
+      "Bash(php -r 'require '\\\\''vendor/autoload.php'\\\\''; $app = require '\\\\''bootstrap/app.php'\\\\''; $app->make\\(\\\\Illuminate\\\\Contracts\\\\Console\\\\Kernel::class\\)->bootstrap\\(\\); $refl = new ReflectionClass\\(\\\\App\\\\Mcp\\\\Servers\\\\FahimServer::class\\); $prop = $refl->getProperty\\('\\\\''tools'\\\\''\\); $prop->setAccessible\\(true\\); $srv = $refl->newInstanceWithoutConstructor\\(\\); foreach \\($prop->getValue\\($srv\\) as $t\\) { if \\(stripos\\($t, '\\\\''Skill'\\\\''\\) !== false\\) echo $t.PHP_EOL; }')",
+      "Bash(php -r 'require '\\\\''vendor/autoload.php'\\\\''; $app = require '\\\\''bootstrap/app.php'\\\\''; $app->make\\(\\\\Illuminate\\\\Contracts\\\\Console\\\\Kernel::class\\)->bootstrap\\(\\); $p = \\\\App\\\\Models\\\\Project::query\\(\\)->first\\(\\); if \\(!$p\\) { echo '\\\\''no projects to test against'\\\\''; exit; } $s = \\\\App\\\\Models\\\\Skill::query\\(\\)->first\\(\\); \\\\App\\\\Models\\\\SkillUsage::create\\(['\\\\''skill_id'\\\\''=>$s->id,'\\\\''project_id'\\\\''=>$p->id,'\\\\''role'\\\\''=>'\\\\''Backend-Developer'\\\\'','\\\\''action'\\\\''=>'\\\\''fetched'\\\\'','\\\\''occurred_at'\\\\''=>now\\(\\)]\\); \\\\App\\\\Models\\\\SkillUsage::create\\(['\\\\''skill_id'\\\\''=>$s->id,'\\\\''project_id'\\\\''=>$p->id,'\\\\''role'\\\\''=>'\\\\''Backend-Developer'\\\\'','\\\\''action'\\\\''=>'\\\\''fetched'\\\\'','\\\\''occurred_at'\\\\''=>now\\(\\)]\\); echo '\\\\''project: '\\\\''.$p->slug.PHP_EOL; echo '\\\\''skill: '\\\\''.$s->slug.PHP_EOL; echo '\\\\''usages for project: '\\\\''.\\\\App\\\\Models\\\\SkillUsage::where\\('\\\\''project_id'\\\\'', $p->id\\)->count\\(\\).PHP_EOL;')",
+      "Bash(php -r 'require '\\\\''vendor/autoload.php'\\\\''; $app = require '\\\\''bootstrap/app.php'\\\\''; $app->make\\(\\\\Illuminate\\\\Contracts\\\\Console\\\\Kernel::class\\)->bootstrap\\(\\); \\\\App\\\\Models\\\\SkillUsage::query\\(\\)->delete\\(\\); echo '\\\\''cleared skill_usages'\\\\'';')"
     ]
   }
 }

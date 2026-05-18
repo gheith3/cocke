@@ -53,8 +53,8 @@ class EmitActivityTool extends Tool
                 ->description('Role name, e.g. Frontend-Developer, Backend-Developer, UI-UX-Designer, DevOps-Engineer.')
                 ->required(),
             'event_type' => $schema->string()
-                ->description('One of: task_started, task_completed, decision_logged, asset_uploaded, status_update, phase_change, deploy, chat.')
-                ->enum(['task_started', 'task_completed', 'decision_logged', 'asset_uploaded', 'status_update', 'phase_change', 'deploy', 'chat'])
+                ->description('One of: task_started, task_completed, task_created, decision_logged, asset_uploaded, status_update, phase_change, deploy, chat, blocker, review_requested, task_cancelled, handoff.')
+                ->enum(['task_started', 'task_completed', 'task_created', 'decision_logged', 'asset_uploaded', 'status_update', 'phase_change', 'deploy', 'chat', 'blocker', 'review_requested', 'task_cancelled', 'handoff'])
                 ->required(),
             'message' => $schema->string()
                 ->description('Human-readable summary of the event.')

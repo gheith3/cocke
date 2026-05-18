@@ -85,8 +85,16 @@ Trigger: `Start project: <slug>` or a lone slug like `polyglot-language-school-w
    template repo. The cloned files ARE the codebase — you work INSIDE them.
 
    BEFORE writing any code:
-   1. Read `Projects/<slug>/docs/use-instructions.md` end-to-end.
-   2. List `Projects/<slug>/` to learn the template's structure.
+   1. Read `Workflows/agent-preamble.md` for the canonical TEMPLATE-FIRST
+      + MCP rules.
+   2. Read `Projects/<slug>/docs/use-instructions.md` end-to-end.
+   3. Discover your skills via MCP:
+        fahim.list-skills-tool { id_or_slug: "<slug>", role: "<Your-Role>" }
+        fahim.get-skill-tool   { id_or_slug: "<skill-slug>" }   ← for each cited slug
+      Apply the instructions literally; tick each checklist before
+      completing. After complete-task-tool, call:
+        fahim.log-skill-outcome-tool { skill: "<slug>", task_id: "<id>", success: true }
+   4. List `Projects/<slug>/` to learn the template's structure.
 
    ABSOLUTE RULES:
    - NEVER create `design/`, `wireframes/`, `mockups/`, `prototypes/`,
@@ -99,6 +107,12 @@ Trigger: `Start project: <slug>` or a lone slug like `polyglot-language-school-w
    - Follow the "Remove layers" and "Rename values" sections in the
      instructions before adding real features.
    - Run the template's tests after every meaningful change.
+
+   When delegating, ALSO cite the relevant skill slugs from the project
+   prompt's "SKILL LIBRARY" block so the receiving role knows which
+   recipes to load. Example:
+     "Apply skills: laravel-add-new-domain__<id>, laravel-filament-resource__<id>,
+      mcp-task-lifecycle, git-feature-branch-flow."
 
    If `docs/use-instructions.md` is missing, STOP — emit a blocker
    activity event. Do NOT improvise.

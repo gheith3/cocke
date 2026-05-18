@@ -83,6 +83,7 @@ Fahim/
 │       └── HR-Manager.md           ← HR
 │
 ├── Workflows/                      ← Cross-role SOPs & playbooks
+│   ├── agent-preamble.md           ← TEMPLATE-FIRST + SKILL discovery + MCP rules (shared by every role)
 │   ├── mcp-first-workflow.md       ← Canonical task lifecycle (every role follows this)
 │   ├── git-workflow.md             ← Branch model, PR flow, repo bootstrap
 │   ├── data-layer-sop.md           ← Postgres + Redis + Qdrant usage rules
@@ -346,6 +347,9 @@ The orchestrator MUST:
 | `create-worktree-tool` | `git worktree add` for a branch under `Projects/<slug>/worktrees/<role-slug>/<branch>`. Creates branch from base_branch (default develop) if missing. Tracked in `project_worktrees`. |
 | `list-worktrees-tool` | List active worktrees for a project (refreshes HEAD SHA + dirty state from disk by default). |
 | `remove-worktree-tool` | `git worktree remove` + prune + soft-delete row. Refuses if dirty unless `force=true`. Optionally deletes local branch (remote untouched). |
+| `list-skills-tool` | **SKILL DISCOVERY.** Discover skills that apply to a role / stack / project. Pass `id_or_slug` to derive stacks from a project, `role` to scope to the receiving agent, and/or `stack` for explicit filtering. Universal skills are always included. Returns slug + name + when_to_use. |
+| `get-skill-tool` | Full recipe for one skill: numbered instructions, checklist, examples, quality score. Call this before applying the recipe. |
+| `log-skill-outcome-tool` | Record success/failure after a task that used a skill. Drives the quality feedback loop — weak skills surface for rewrites. |
 
 > **Workflow rule:** every task lifecycle MUST be `create-task-tool` →
 > `update-task-status-tool` (in_progress) → `complete-task-tool`. Never silently
@@ -427,6 +431,36 @@ Projects are scaffolded from **stack template repos** (not generated from scratc
 6. Run tests: php artisan test --testsuite=Feature
 ```
 
+### Skill Library (NEW — per-role, per-stack playbooks)
+
+Each project's `agent_prompt` includes a **Skill Library** index built from
+the `skills` table. Skills are filtered by the project's assigned stacks
+plus universal skills (`stack_id IS NULL`). Each skill is a focused recipe
+(instructions + checklist + examples) authored via the dashboard at
+`https://ai-sh.test/admin/skills`.
+
+When the orchestrator delegates a task, it MUST cite the relevant skill slugs.
+The receiving role then loads each recipe via MCP (preferred) or artisan:
+
+```
+MCP (preferred — every Fahim agent already speaks MCP):
+  fahim.list-skills-tool { id_or_slug: "<project-slug>", role: "<Your-Role>" }
+  fahim.get-skill-tool   { id_or_slug: "<skill-slug>" }
+  fahim.log-skill-outcome-tool { skill: "<slug>", task_id: "<id>", success: true|false, notes: "..." }
+
+Artisan fallback (when running outside MCP):
+  php dashboard/artisan fahim:skill:list --role=<Role> --stack=<stack-slug>
+  php dashboard/artisan fahim:skill:show <slug>
+```
+
+Every role MUST call `log-skill-outcome-tool` after `complete-task-tool` for
+each skill that was applied. This builds the quality signal that lets us
+demote / rewrite weak recipes over time.
+
+Add a new skill any time a non-trivial recipe is reused. Bump `version` when
+materially rewriting an existing one. See `Workflows/agent-preamble.md` for
+the full discovery flow.
+
 ### Project Infrastructure Bootstrap
 
 Infrastructure (Dockerfile, docker-compose.yml, CI workflows, branch-protection
@@ -449,19 +483,31 @@ The DevOps-Engineer role's responsibility is to:
 3. Verify the stack runs locally (`docker compose up --build`)
 
 ### Live Activity Broadcast
-Every role MUST emit at least these events via `fahim.emit-activity-tool`
-(`event_type` in the table below). From PHP code, use the equivalent
-`AgentActivityBroadcaster` methods.
+The **TaskObserver auto-broadcasts** task lifecycle events to the live
+dashboard feed (Reverb) on every `create-task-tool`, `update-task-status-tool`,
+`complete-task-tool`, and `owner_role` change. You do NOT need to call
+`fahim.emit-activity-tool` for those — it would create duplicates.
+
+You DO need to call `fahim.emit-activity-tool` (or the PHP
+`AgentActivityBroadcaster` helpers) for out-of-band events:
 
 | When | MCP `event_type` | `AgentActivityBroadcaster` method | Example message |
 |---|---|---|---|
-| Picking up a task | `task_started` | `taskStarted($project, $role, $title, $taskId)` | "Backend-Developer started: Build /api/posts" |
-| Finishing a task | `task_completed` | `taskCompleted($project, $role, $title, $taskId)` | "Frontend-Developer completed: Hero section" |
 | Recording a decision | `decision_logged` | `decisionLogged($project, $role, $title, $decisionId)` | "Tech-Lead: Use SQLite for prototypes" |
-| Uploading an asset | `asset_uploaded` | `assetUploaded($project, $role, $filename, $kind, $publicUrl)` | "UI-UX-Designer uploaded screenshot: home-hero.png" |
+| Uploading an asset | `asset_uploaded` | `assetUploaded($project, $role, $filename, $kind, $publicUrl)` (called automatically by `upload-asset-tool`) | "UI-UX-Designer uploaded screenshot: home-hero.png" |
 | Changing phase | `phase_change` (prefer `set-project-phase-tool`) | `setPhase($project, $phase, $role, AgentStatus::Building)` | "Phase changed to Building (handed to Backend-Developer)" |
 | Shipping a build | `deploy` | n/a (call MCP tool) | "DevOps: deployed develop → staging.langs-school.com" |
 | Free-form note | `chat` | `chat($project, $role, $message)` | "Marketing: drafted launch tweet thread" |
+
+| Auto-emitted by TaskObserver (do NOT call manually) | Trigger |
+|---|---|
+| `task_created` | `create-task-tool` |
+| `task_started` | `update-task-status-tool` → in_progress |
+| `task_completed` | `complete-task-tool` |
+| `blocker` | `update-task-status-tool` → blocked |
+| `review_requested` | `update-task-status-tool` → review |
+| `task_cancelled` | `update-task-status-tool` → cancelled |
+| `handoff` | `update-task-status-tool` / `create-handoff-tool` with new `owner_role` |
 
 These automatically:
 1. Insert a row in `project_activity`

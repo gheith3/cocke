@@ -26,6 +26,7 @@ class DatabaseSeeder extends Seeder
             CompanyInfoSeeder::class,
             TemplateIndexSeeder::class,
             StackSeeder::class,
+            SkillSeeder::class,
         ]);
     }
 }

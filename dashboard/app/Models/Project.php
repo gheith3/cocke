@@ -135,6 +135,9 @@ class Project extends Model
         $staging = $project->staging_url ?: '(no staging URL set yet)';
         $prod    = $project->production_url ?: '(no production URL set yet)';
 
+        // Skill library — matched to this project's stacks
+        $skillBlock = self::formatSkillLibrary($project);
+
         // ── Build sections ─────────────────────────────────────────
         $overview        = trim((string) $project->overview) ?: '(not provided)';
         $vision          = trim((string) $project->vision) ?: '(not provided)';
@@ -247,6 +250,22 @@ INFRASTRUCTURE:
 {$infraBlock}
 
 ═══════════════════════════════════════════════════════════════════════════════
+📚 SKILL LIBRARY  (matched to this project's stacks + roles)
+═══════════════════════════════════════════════════════════════════════════════
+
+Each skill is a verified recipe. The orchestrator MUST cite relevant skill
+slugs when delegating the first task to each role. Sub-agents fetch the full
+recipe (instructions + checklist) on demand via:
+
+   php dashboard/artisan fahim:skill:show <slug>
+
+Or list their available skills:
+
+   php dashboard/artisan fahim:skill:list --role=<Role> [--stack=<stack-slug>]
+
+{$skillBlock}
+
+═══════════════════════════════════════════════════════════════════════════════
 PROJECT OVERVIEW
 ═══════════════════════════════════════════════════════════════════════════════
 {$overview}
@@ -346,6 +365,69 @@ ORCHESTRATION STEPS
 
 Begin now. Use sub-agents in parallel where roles can work independently.
 PROMPT;
+    }
+
+    /**
+     * Build the per-role skill index for this project's stacks.
+     * Skills are filtered to active records matching the project's stacks
+     * (plus universal skills with stack_id=null), then grouped by role.
+     */
+    protected static function formatSkillLibrary(Project $project): string
+    {
+        $stackIds = $project->projectStacks->pluck('stack_id')->filter()->all();
+
+        $skills = Skill::query()
+            ->active()
+            ->forStacks($stackIds)
+            ->orderByDesc('priority')
+            ->orderBy('name')
+            ->get();
+
+        if ($skills->isEmpty()) {
+            return "  (no skills configured yet — add them via the dashboard's Agent Skills page)";
+        }
+
+        // Group: role => collection of skills. Null role goes under "Universal".
+        $grouped = $skills->groupBy(fn (Skill $s) => $s->role ?: '__universal__');
+
+        // Order: known canonical roles first, then alphabetic, then Universal last
+        $rolePriority = [
+            'CEO', 'CTO', 'Product-Manager', 'Project-Manager', 'Tech-Lead',
+            'UI-UX-Designer', 'Graphic-Designer',
+            'Backend-Developer', 'Frontend-Developer', 'FullStack-Developer', 'Mobile-Developer',
+            'QA-Engineer', 'DevOps-Engineer', 'Security-Engineer', 'System-Admin',
+            'Marketing-Manager', 'Content-Writer', 'SEO-Specialist', 'Social-Media-Manager',
+            'Customer-Support', 'HR-Manager',
+        ];
+        $sortedKeys = $grouped->keys()->sortBy(function ($key) use ($rolePriority) {
+            if ($key === '__universal__') return 999;
+            $i = array_search($key, $rolePriority, true);
+            return $i === false ? 500 : $i;
+        })->all();
+
+        $lines = [];
+        foreach ($sortedKeys as $key) {
+            $heading = $key === '__universal__' ? 'Universal (any role)' : '@' . $key;
+            $lines[] = "### {$heading}";
+            foreach ($grouped[$key] as $s) {
+                /** @var Skill $s */
+                $stackTag = $s->stack_id
+                    ? ' · stack=' . (optional($s->stack)->slug ?? substr($s->stack_id, 0, 8))
+                    : '';
+                $when = trim((string) $s->when_to_use) ?: '(no when_to_use set)';
+                $lines[] = sprintf(
+                    "  - %s  [p=%d · %s%s]\n      %s",
+                    $s->slug,
+                    $s->priority,
+                    $s->category,
+                    $stackTag,
+                    $when,
+                );
+            }
+            $lines[] = '';
+        }
+
+        return rtrim(implode("\n", $lines));
     }
 
     /**
