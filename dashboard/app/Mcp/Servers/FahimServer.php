@@ -44,7 +44,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Attributes\Version;
 
 #[Name('Fahim Server')]
-#[Version('0.9.0')]
+#[Version('0.10.0')]
 #[Instructions(<<<'TXT'
 This is the Fahim AI-Led Software Company control plane.
 
@@ -148,7 +148,8 @@ Skill library (verified, stack/role-aware recipes)
 2. Picking up a task
    → list-skills-tool(role=<Your-Role>, id_or_slug=<project>)
    → get-skill-tool for each cited skill (read instructions + checklist)
-   → update-task-status-tool(status=in_progress) → emit-activity-tool(task_started)
+   → update-task-status-tool(status=in_progress)
+     (TaskObserver auto-broadcasts task_started — do NOT also call emit-activity-tool)
 
 3. Finishing a task — NEVER just set status=completed
    → complete-task-tool with summary + deliverables + links (+ branch/PR/commit if code)
