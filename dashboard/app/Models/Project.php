@@ -196,8 +196,13 @@ Prod:    {$prod}
 ⚠️  TEMPLATE-FIRST RULE — READ BEFORE ANY WORK
 ═══════════════════════════════════════════════════════════════════════════════
 
-The project folder `Projects/{$slug}/` was scaffolded by the dashboard by
-CLONING a stack template repo. The cloned files ARE the starting codebase.
+The project folder `Projects/{$slug}/` will be scaffolded by the
+DevOps-Engineer agent by CLONING a stack template repo. The cloned files
+ARE the starting codebase.
+
+If `Projects/{$slug}/docs/use-instructions.md` does NOT exist yet, the
+orchestrator MUST delegate the scaffold task to @DevOps-Engineer FIRST
+before any other role touches the codebase.
 
 EVERY role — Designer, Frontend, Backend, FullStack, Mobile, DevOps, QA —
 MUST work INSIDE this codebase. This is non-negotiable.

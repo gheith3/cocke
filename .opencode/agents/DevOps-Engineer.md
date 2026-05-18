@@ -49,13 +49,31 @@ The cloned files ARE the starting codebase including its Docker/CI setup.
 
 **On the FIRST task for any new project, you MUST:**
 
-- Initialize git in `Projects/<slug>/` (the cloned template, NOT a new repo)
-- Create the GitHub repo via `gh repo create`
-- Commit + push `main`, then create + push `develop`
-- Apply branch protection via `gh api`
-- Rename project-specific values in the template's compose/env files per
-  `use-instructions.md`
-- Verify the stack runs locally: `docker compose up --build`
+- **SCAFFOLD** (if `Projects/<slug>/docs/use-instructions.md` is missing):
+  1. Call the MCP tool — it handles cloning every assigned stack:
+     ```
+     fahim.scaffold-project-tool { id_or_slug: "<slug>" }
+     ```
+     The tool returns a `scaffold_report` with `stacks` (cloned), `files_created`,
+     and `warnings`. Behind the scenes it:
+       - Clones each stack's `template_repo_url` (depth 1, specified branch)
+       - Strips `.git` so it's a fresh project
+       - Copies each stack's `instructions_file` → `Projects/<slug>/docs/use-instructions.md`
+       - Writes `Projects/<slug>/docs/stack.md` summary
+  2. If `stacks` is empty or `warnings` contain a fatal error → mark the task
+     `blocked` via `update-task-status-tool` and emit a `blocker` activity event.
+     Do NOT improvise — fix the stack record (missing `template_repo_url`,
+     wrong branch, etc.) and retry.
+  3. Emit `scaffold` activity event with the report payload.
+
+- **GIT INIT** (always, after scaffold):
+  1. `git init` INSIDE `Projects/<slug>/` (the cloned template, NOT a new repo)
+  2. Create the GitHub repo via `gh repo create`
+  3. Commit + push `main`, then create + push `develop`
+  4. Apply branch protection via `gh api`
+  5. Rename project-specific values in the template's compose/env files per
+     `use-instructions.md`
+  6. Verify the stack runs locally: `docker compose up --build`
 
 ## Mandatory task lifecycle (NEVER skip a step)
 

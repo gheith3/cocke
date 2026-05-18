@@ -46,17 +46,35 @@ Trigger: `Start project: <slug>` or a lone slug like `polyglot-language-school-w
      - Wait for PM to finish converting BEFORE proceeding to step 1.
 
 1. Fetch the orchestration prompt:
-      fahim.get-project-prompt-tool { id_or_slug: "<slug>" }
+       fahim.get-project-prompt-tool { id_or_slug: "<slug>" }
 2. Fetch the full intake JSON:
-      fahim.get-project-tool { id_or_slug: "<slug>" }
-3. **Verify the project folder is already scaffolded.** The dashboard auto-scaffolds
-   when the human clicks "Start AI Agents". Confirm `Projects/<slug>/docs/use-instructions.md`
-   exists. If it does NOT exist, the dashboard step was skipped — STOP and ask the human
-   to click "Start AI Agents" in the dashboard first. Do NOT call scaffold manually.
+       fahim.get-project-tool { id_or_slug: "<slug>" }
+
+3. **SCAFFOLD — The DevOps-Engineer agent clones the stack templates.**
+    The dashboard does NOT clone repos (it only flips status to Queued).
+    The agent must do the real work.
+
+    Check if `Projects/<slug>/docs/use-instructions.md` exists.
+    - If YES: scaffold already done. Proceed to step 4.
+    - If NO: delegate scaffold to @DevOps-Engineer:
+
+      a. create-task-tool {
+           project_id: "<slug>",
+           title: "Scaffold project from stack templates",
+           owner_role: "DevOps-Engineer",
+           priority: "P0",
+           type: "infra",
+           description: "Call fahim.scaffold-project-tool { id_or_slug: \"<slug>\" } to clone all assigned stack template repos into Projects/<slug>/, strip .git, copy instructions_file → docs/use-instructions.md, and write docs/stack.md. Verify the report returns stacks > 0 and use-instructions.md exists."
+         }
+      b. update-task-status-tool { task_id: "<id>", status: "in_progress" }
+      c. Wait for DevOps-Engineer to complete-task-tool.
+      d. If scaffold fails (task blocked), STOP — emit blocker activity.
+         Do NOT proceed until use-instructions.md exists.
+
 4. Bootstrap the repo if missing — see Workflows/git-workflow.md section 0.
-   IMPORTANT: `git init` INSIDE the existing `Projects/<slug>/` folder (the cloned
-   template). Do NOT clone the repo to a sibling folder. Do NOT delete the
-   template files. The cloned template IS the codebase.
+    IMPORTANT: `git init` INSIDE the existing `Projects/<slug>/` folder (the cloned
+    template). Do NOT clone the repo to a sibling folder. Do NOT delete the
+    template files. The cloned template IS the codebase.
 
 5. **CRITICAL — First-task brief for EVERY role (designer + engineers):**
    When you delegate the first task to a role, the task description MUST

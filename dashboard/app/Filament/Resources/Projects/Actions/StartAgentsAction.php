@@ -5,7 +5,6 @@ namespace App\Filament\Resources\Projects\Actions;
 use App\Enums\AgentStatus;
 use App\Models\Project;
 use App\Services\AgentActivityBroadcaster;
-use App\Services\ProjectScaffoldService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -25,13 +24,16 @@ class StartAgentsAction
      *     overwrite their version.
      *
      * What confirming does:
-     *   1. Auto-scaffolds the project folder (clones all assigned stack template repos
-     *      and fetches use-instructions.md). The dashboard owns this — agents never
-     *      have to run scaffold manually.
-     *   2. Persists any prompt edits to the project
-     *   3. Flips agent_status to Queued
-     *   4. Stamps started_at
-     *   5. Emits `scaffold` + `status_update` activity events (broadcast over Reverb)
+     *   1. Persists any prompt edits to the project
+     *   2. Flips agent_status to Queued
+     *   3. Stamps started_at
+     *   4. Emits `status_update` activity event (broadcast over Reverb)
+     *
+     * NOTE: Scaffolding (cloning stack template repos, writing
+     * docs/use-instructions.md, docs/stack.md) is performed BY the
+     * DevOps-Engineer agent inside opencode — NOT by the dashboard.
+     * The dashboard previously did this synchronously which caused 504
+     * Gateway Timeouts on slow clones. Agents own real work.
      */
     public static function make(string $name = 'startAgents'): Action
     {
@@ -41,8 +43,8 @@ class StartAgentsAction
             ->color('success')
             ->visible(fn (Project $record) => in_array($record->agent_status?->value, ['draft', 'paused'], true))
             ->modalHeading('Hand this project to the AI Agents')
-            ->modalDescription('Confirming will (1) clone every assigned stack template into Projects/<slug>/, (2) fetch use-instructions.md, and (3) queue the project. Then copy the slug into opencode.')
-            ->modalSubmitActionLabel('Scaffold & Queue')
+            ->modalDescription('Confirming queues the project for the AI agents. The DevOps-Engineer agent will then scaffold the project folder by cloning the assigned stack templates. Copy the slug below into opencode.')
+            ->modalSubmitActionLabel('Queue for Agents')
             ->modalWidth('4xl')
             ->fillForm(fn (Project $record) => [
                 'project_slug'        => $record->slug,
@@ -87,54 +89,11 @@ class StartAgentsAction
                 $record->agent_prompt_locked = (bool) ($data['agent_prompt_locked'] ?? false);
                 $record->save();
 
-                // ─── 1. Scaffold the project folder (clone templates + fetch instructions) ───
-                $scaffoldReport = null;
-                $scaffoldError  = null;
-                try {
-                    /** @var ProjectScaffoldService $svc */
-                    $svc = app(ProjectScaffoldService::class);
-                    $scaffoldReport = $svc->scaffold($record);
-                } catch (\Throwable $e) {
-                    $scaffoldError = $e->getMessage();
-                }
-
-                if ($scaffoldError !== null) {
-                    Notification::make()
-                        ->title('Could not start agents — scaffold failed')
-                        ->body("Scaffold error: {$scaffoldError}\n\nFix the issue (likely missing template_repo_url on a stack, or no stacks assigned) and try again. The project was NOT queued.")
-                        ->danger()
-                        ->persistent()
-                        ->send();
-                    return;
-                }
-
-                $stacksCount   = count($scaffoldReport['stacks'] ?? []);
-                $filesCount    = count($scaffoldReport['files_created'] ?? []);
-                $warnings      = $scaffoldReport['warnings'] ?? [];
-
-                if ($stacksCount === 0) {
-                    Notification::make()
-                        ->title('Could not start agents — no stacks scaffolded')
-                        ->body('No stack template repos were cloned. Check that at least one stack is assigned and has a valid template_repo_url. Warnings: ' . implode(' | ', $warnings))
-                        ->danger()
-                        ->persistent()
-                        ->send();
-                    return;
-                }
-
-                $broadcaster->emit(
-                    $record,
-                    'DevOps-Engineer',
-                    'scaffold',
-                    "Project scaffolded: {$stacksCount} stack(s) cloned, {$filesCount} path(s) written",
-                    [
-                        'stacks'        => $scaffoldReport['stacks'] ?? [],
-                        'files_created' => $scaffoldReport['files_created'] ?? [],
-                        'warnings'      => $warnings,
-                    ],
-                );
-
-                // ─── 2. Queue the project for agents ───
+                // ─── Queue the project for agents ───
+                // Scaffold is done BY the DevOps-Engineer agent, not the dashboard.
+                // The dashboard only flips status and emits the event. The agent
+                // will clone templates, write docs/use-instructions.md, and
+                // docs/stack.md when it receives the first task.
                 $record->agent_status = AgentStatus::Queued;
                 if ($record->started_at === null) {
                     $record->started_at = now();
@@ -149,15 +108,12 @@ class StartAgentsAction
                     ['agent_status' => AgentStatus::Queued]
                 );
 
-                $notifBody = "Cloned {$stacksCount} stack(s). Open opencode and paste:  Start project: {$record->slug}";
-                if (! empty($warnings)) {
-                    $notifBody .= "\n\nScaffold warnings:\n- " . implode("\n- ", array_slice($warnings, 0, 5));
-                }
+                $notifBody = "Open opencode at the company root and paste:\n\nStart project: {$record->slug}\n\nThe DevOps-Engineer agent will scaffold the project folder by cloning the assigned stack templates.";
 
                 Notification::make()
-                    ->title(empty($warnings) ? 'Scaffolded & queued for agents' : 'Scaffolded & queued (with warnings)')
+                    ->title('Project queued for AI agents')
                     ->body($notifBody)
-                    ->color(empty($warnings) ? 'success' : 'warning')
+                    ->color('success')
                     ->duration(15000)
                     ->send();
             });
