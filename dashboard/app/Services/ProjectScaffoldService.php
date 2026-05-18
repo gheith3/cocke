@@ -133,8 +133,10 @@ class ProjectScaffoldService
         // Use a temp dir on the SAME drive as dest (Windows can't rename across drives)
         $tmpDir = dirname($dest) . '/.fahim-scaffold-tmp-' . uniqid();
 
+        // Windows / HTTP/2 connection resets are common with GitHub.
+        // Force HTTP/1.1 and increase the post buffer to avoid early EOF.
         $cmd = sprintf(
-            'git clone --depth 1 --branch %s %s %s 2>&1',
+            'git -c http.version=HTTP/1.1 -c http.postBuffer=524288000 clone --depth 1 --branch %s %s %s 2>&1',
             escapeshellarg($branch),
             escapeshellarg($url),
             escapeshellarg($tmpDir)

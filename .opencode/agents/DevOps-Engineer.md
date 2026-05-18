@@ -62,7 +62,8 @@ The cloned files ARE the starting codebase including its Docker/CI setup.
 **On the FIRST task for any new project, you MUST:**
 
 - **SCAFFOLD** (if `Projects/<slug>/docs/use-instructions.md` is missing):
-  1. Call the MCP tool — it handles cloning every assigned stack:
+  1. **Preferred:** Call the MCP tool — it handles cloning every assigned stack
+     using HTTP/1.1 + large post buffer (avoids GitHub HTTP/2 resets on Windows):
      ```
      fahim.scaffold-project-tool { id_or_slug: "<slug>" }
      ```
@@ -72,11 +73,21 @@ The cloned files ARE the starting codebase including its Docker/CI setup.
        - Strips `.git` so it's a fresh project
        - Copies each stack's `instructions_file` → `Projects/<slug>/docs/use-instructions.md`
        - Writes `Projects/<slug>/docs/stack.md` summary
-  2. If `stacks` is empty or `warnings` contain a fatal error → mark the task
+  2. **Fallback (if MCP tool unavailable or fails):** Clone manually with the
+     same git flags. Plain `git clone` may fail with HTTP/2 connection resets
+     on Windows — always use:
+     ```bash
+     git -c http.version=HTTP/1.1 -c http.postBuffer=524288000 clone \
+       --depth 1 -b <branch> <template_repo_url> Projects/<slug>
+     rm -rf Projects/<slug>/.git
+     ```
+     Then copy `Projects/<slug>/<instructions_file>` to
+     `Projects/<slug>/docs/use-instructions.md` (it usually already lives there).
+  3. If `stacks` is empty or `warnings` contain a fatal error → mark the task
      `blocked` via `update-task-status-tool` and emit a `blocker` activity event.
      Do NOT improvise — fix the stack record (missing `template_repo_url`,
      wrong branch, etc.) and retry.
-  3. Emit `scaffold` activity event with the report payload.
+  4. Emit `scaffold` activity event with the report payload.
 
 - **GIT INIT** (always, after scaffold):
   1. `git init` INSIDE `Projects/<slug>/` (the cloned template, NOT a new repo)
