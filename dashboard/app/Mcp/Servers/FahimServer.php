@@ -181,6 +181,18 @@ the dashboard, future agents, and the client will not know it happened.
 TXT)]
 class FahimServer extends Server
 {
+    /**
+     * Default page size for tools/list responses. The framework default is 15,
+     * but Fahim has ~30 tools. Clients (like opencode) may not follow the
+     * pagination cursor, so we serve everything in one page.
+     */
+    public int $defaultPaginationLength = 100;
+
+    /**
+     * Max page size if a client requests more.
+     */
+    public int $maxPaginationLength = 100;
+
     protected array $tools = [
         // Discovery
         ListProjectsTool::class,
