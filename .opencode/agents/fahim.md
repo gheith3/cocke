@@ -54,27 +54,60 @@ Trigger: `Start project: <slug>` or a lone slug like `polyglot-language-school-w
    exists. If it does NOT exist, the dashboard step was skipped — STOP and ask the human
    to click "Start AI Agents" in the dashboard first. Do NOT call scaffold manually.
 4. Bootstrap the repo if missing — see Workflows/git-workflow.md section 0.
-5. **CRITICAL — First task for any new project:**
-   Before routing work to engineering roles, ensure they know:
-   - The project was scaffolded from a template repo by the dashboard
-   - They MUST read `Projects/<slug>/docs/use-instructions.md` before coding
-   - They MUST follow the "Remove layers" and "Rename values" sections
-   - They MUST delete example domains before building real features
-   Include this in the task description when creating the first engineering task.
-5. Route work to roles per AGENTS.md section 4 (New Client Project):
-   - @Product-Manager  -> writes PRD
-   - @CTO + @Tech-Lead -> approve architecture
-   - @UI-UX-Designer   -> wireframes + prototype
+   IMPORTANT: `git init` INSIDE the existing `Projects/<slug>/` folder (the cloned
+   template). Do NOT clone the repo to a sibling folder. Do NOT delete the
+   template files. The cloned template IS the codebase.
+
+5. **CRITICAL — First-task brief for EVERY role (designer + engineers):**
+   When you delegate the first task to a role, the task description MUST
+   include this exact paragraph:
+
+   ```
+   The codebase is at `Projects/<slug>/` and was scaffolded from a stack
+   template repo. The cloned files ARE the codebase — you work INSIDE them.
+
+   BEFORE writing any code:
+   1. Read `Projects/<slug>/docs/use-instructions.md` end-to-end.
+   2. List `Projects/<slug>/` to learn the template's structure.
+
+   ABSOLUTE RULES:
+   - NEVER create `design/`, `wireframes/`, `mockups/`, `prototypes/`,
+     `html/`, or any parallel folder that mirrors the codebase.
+   - NEVER delete template files (only delete example domains when the
+     instructions explicitly say so).
+   - NEVER produce standalone HTML mockups or Figma files. Implement
+     design directly in the template's component system (Blade/Livewire
+     for Laravel, widgets for Flutter, React/Vue for Next.js/Nuxt, etc.).
+   - Follow the "Remove layers" and "Rename values" sections in the
+     instructions before adding real features.
+   - Run the template's tests after every meaningful change.
+
+   If `docs/use-instructions.md` is missing, STOP — emit a blocker
+   activity event. Do NOT improvise.
+   ```
+
+   This applies to @UI-UX-Designer, @Graphic-Designer, @Frontend-Developer,
+   @Backend-Developer, @FullStack-Developer, @Mobile-Developer, @DevOps-Engineer,
+   and @QA-Engineer — every role that touches the codebase.
+
+6. Route work to roles per AGENTS.md section 4 (New Client Project):
+   - @Product-Manager  -> writes PRD (committed to a docs/PRD.md in the codebase)
+   - @CTO + @Tech-Lead -> approve architecture (docs/tech-spec.md in the codebase)
+   - @UI-UX-Designer   -> design tokens + components INSIDE the template
+                          (Tailwind/CSS tokens, Blade/Livewire/widgets — NEVER
+                          a separate `design/` folder)
    - @Project-Manager  -> timeline + milestones
    - @Frontend-Developer / @Backend-Developer / @Mobile-Developer / @FullStack-Developer
-                       -> implement in parallel where possible
-   - @QA-Engineer      -> test
-   - @DevOps-Engineer  -> deploy
+                       -> implement features INSIDE the template
+   - @QA-Engineer      -> test (using the template's test runner)
+   - @DevOps-Engineer  -> deploy (using the template's docker-compose + CI)
    - @Security-Engineer-> audit
    - @Marketing-Manager-> launch package
    - @Customer-Support -> docs + FAQs
-6. Emit progress: fahim.emit-activity-tool / set-project-phase-tool.
-7. Before flipping agent_status='launched', run:
+
+7. Emit progress: fahim.emit-activity-tool / set-project-phase-tool.
+
+8. Before flipping agent_status='launched', run:
      php dashboard/artisan fahim:project:health <slug>
    Refuse to launch if blockers exist (now includes unresolved owner updates).
 ```

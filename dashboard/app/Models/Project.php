@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class Project extends Model
@@ -125,55 +126,292 @@ class Project extends Model
      */
     public static function buildAgentPrompt(Project $project): string
     {
+        $project->loadMissing(['client', 'projectStacks.stack', 'projectInfrastructure.infrastructureComponent']);
+
         $slug    = $project->slug ?: 'unknown';
         $name    = $project->name ?: 'Unnamed Project';
         $client  = optional($project->client)->name ?? 'internal';
-        $repo    = $project->repo_url ?: '(no repo set yet)';
+        $repo    = $project->repo_url ?: '(no repo set yet — orchestrator will create it)';
         $staging = $project->staging_url ?: '(no staging URL set yet)';
         $prod    = $project->production_url ?: '(no production URL set yet)';
+
+        // ── Build sections ─────────────────────────────────────────
+        $overview        = trim((string) $project->overview) ?: '(not provided)';
+        $vision          = trim((string) $project->vision) ?: '(not provided)';
+        $targetAudience  = trim((string) $project->target_audience) ?: '(not provided)';
+        $goals           = self::formatList($project->goals);
+        $successCriteria = self::formatList($project->success_criteria);
+        $constraints     = self::formatList($project->constraints);
+        $acceptance      = self::formatList($project->acceptance_criteria);
+
+        // Design brief — FULL TEXT inline, plus screenshots, plus references
+        $designOverview  = trim((string) $project->design_overview) ?: '(not provided)';
+        $designScreens   = self::formatAssetUrls($project->design_screenshots ?? []);
+        $references      = self::formatLinkRepeater($project->references ?? []);
+        $inspiration     = self::formatLinkRepeater($project->inspiration_links ?? []);
+        $docsLinks       = self::formatLinkRepeater($project->docs_links ?? []);
+
+        // Stack(s) — agents need to know WHICH template they're working in
+        $stackLines = [];
+        foreach ($project->projectStacks as $ps) {
+            $s = $ps->stack;
+            if (! $s) continue;
+            $stackLines[] = sprintf(
+                "  - %s (%s) — %s | repo: %s | instructions: docs/use-instructions.md",
+                $ps->component_name ?: $s->name,
+                $ps->component_role,
+                $s->framework ?: $s->name,
+                $s->template_repo_url,
+            );
+        }
+        $stackBlock = empty($stackLines)
+            ? '  (no stacks assigned — the dashboard scaffold step probably failed)'
+            : implode("\n", $stackLines);
+
+        // Infrastructure
+        $infraLines = [];
+        foreach ($project->projectInfrastructure as $pi) {
+            $c = $pi->infrastructureComponent;
+            if (! $c) continue;
+            $hosting = $pi->is_managed ? 'self-hosted (Docker)' : ('external: ' . ($pi->external_provider ?: 'unknown'));
+            $infraLines[] = sprintf("  - %s (%s) — %s", $c->name, $c->category, $hosting);
+        }
+        $infraBlock = empty($infraLines) ? '  (none)' : implode("\n", $infraLines);
 
         return <<<PROMPT
 You are the Fahim AI software company orchestrator. A new project is queued.
 
-Project: {$name}
-Slug: {$slug}
-Client: {$client}
+═══════════════════════════════════════════════════════════════════════════════
+PROJECT
+═══════════════════════════════════════════════════════════════════════════════
+Name:    {$name}
+Slug:    {$slug}
+Client:  {$client}
+Folder:  Projects/{$slug}/   ← THE codebase. Everyone works inside it.
+Repo:    {$repo}
+Staging: {$staging}
+Prod:    {$prod}
 
-Steps:
-1. Run: php artisan fahim:project:get {$slug} --pretty
-   This returns the full intake JSON (overview, vision, goals, tech stack, design brief,
-   references, acceptance criteria, assets, repo_url, staging_url, production_url) from
-   the dashboard database.
+═══════════════════════════════════════════════════════════════════════════════
+⚠️  TEMPLATE-FIRST RULE — READ BEFORE ANY WORK
+═══════════════════════════════════════════════════════════════════════════════
 
-2. Read AGENTS.md at the company root and route the work:
-   - Product Manager writes PRD into Projects/{$slug}/PRD.md
-   - CTO + Tech Lead approve architecture into Projects/{$slug}/tech-spec.md
-   - UI/UX Designer produces wireframes and uploads to the MinIO disk
-   - Engineers (Frontend, Backend, Mobile, FullStack) implement in parallel
-   - QA tests, DevOps deploys, Security audits, Marketing prepares launch
+The project folder `Projects/{$slug}/` was scaffolded by the dashboard by
+CLONING a stack template repo. The cloned files ARE the starting codebase.
 
-3. Git workflow — follow Workflows/git-workflow.md exactly:
-   - If the repo does not exist yet, create it via `gh repo create`
-   - If `main` or `develop` branches don't exist, initialize them (see git-workflow.md section 0)
-   - Clone repo into Projects/{$slug}/repo
-   - Branch model: main = production, develop = staging, feat/* per task
-   - Use the pre-authenticated `gh` CLI for all PRs and merges
-   - Never push directly to main or develop — PR only
-   - Merging to develop auto-deploys to {$staging}
-   - Release PR develop→main auto-deploys to {$prod}
-   - Repo: {$repo}
+EVERY role — Designer, Frontend, Backend, FullStack, Mobile, DevOps, QA —
+MUST work INSIDE this codebase. This is non-negotiable.
 
-4. As each role works:
-   - Log activity via the AgentActivityBroadcaster service
-     (or insert into project_activity / use the helper artisan commands).
-   - Update task status in Postgres and Redis as defined in AGENTS.md section 5.
-   - Store decisions and lessons in Qdrant via qdrant-store.
-   - Emit a `deploy` activity event after each staging or production deploy.
+HARD RULES (applies to every role, every stack — Laravel, Flutter, Next.js, etc.):
 
-5. When done, mark agent_status = 'launched' on the project.
+  1. READ `Projects/{$slug}/docs/use-instructions.md` BEFORE touching anything.
+     It tells you the template's conventions: where the design tokens live,
+     where components go, what to delete, what to rename.
 
-Begin now. Use sub-agents in parallel wherever roles can work independently.
+  2. NEVER delete the template files. They are the starting point.
+
+  3. NEVER create parallel folders like `design/`, `wireframes/`, `mockups/`,
+     `prototypes/`, or `html/` that duplicate or replace the codebase.
+     Design work = real code:
+       - Tailwind/CSS tokens in the template's actual stylesheet file
+       - Components in the template's actual component folder
+         (Blade/Livewire for Laravel · widgets for Flutter ·
+          React/Vue components for Next.js/Vue · etc.)
+       - Layouts in the template's actual layout file
+       - Reusable UI primitives in the template's actual component library
+
+  4. NEVER produce HTML mockups, Figma files, or "static design previews"
+     as standalone deliverables. Implement the design directly in the
+     template's component system. Screenshots (PNG) of finished pages
+     uploaded to MinIO via `upload-asset-tool` are the design deliverable.
+
+  5. Discover the template's conventions FROM THE FILE STRUCTURE:
+     - List `Projects/{$slug}/` to see what was cloned.
+     - Read `docs/use-instructions.md` and any `README.md` inside.
+     - Then map your work to the existing folders.
+
+  6. If `docs/use-instructions.md` is missing or unclear, STOP. Emit a
+     blocker activity event. Do not improvise.
+
+═══════════════════════════════════════════════════════════════════════════════
+ASSIGNED STACK(S)
+═══════════════════════════════════════════════════════════════════════════════
+{$stackBlock}
+
+INFRASTRUCTURE:
+{$infraBlock}
+
+═══════════════════════════════════════════════════════════════════════════════
+PROJECT OVERVIEW
+═══════════════════════════════════════════════════════════════════════════════
+{$overview}
+
+VISION:
+{$vision}
+
+TARGET AUDIENCE:
+{$targetAudience}
+
+GOALS:
+{$goals}
+
+SUCCESS CRITERIA:
+{$successCriteria}
+
+CONSTRAINTS:
+{$constraints}
+
+ACCEPTANCE CRITERIA:
+{$acceptance}
+
+═══════════════════════════════════════════════════════════════════════════════
+🎨 DESIGN BRIEF  (canonical — designer MUST implement this exactly)
+═══════════════════════════════════════════════════════════════════════════════
+
+DESIGN DIRECTION:
+{$designOverview}
+
+DESIGN SCREENSHOTS / REFERENCES (uploaded to project by the owner):
+{$designScreens}
+
+REFERENCE SITES:
+{$references}
+
+INSPIRATION LINKS:
+{$inspiration}
+
+DOCS / SPEC LINKS:
+{$docsLinks}
+
+DESIGNER INSTRUCTIONS:
+  - Translate the design direction above into REAL code inside the cloned
+    template (Tailwind/CSS tokens, component styles, layout files).
+  - Reference the screenshot URLs above — they are uploaded to MinIO and
+    accessible publicly. Match the aesthetic literally.
+  - Discover where the template puts its design tokens by reading
+    `docs/use-instructions.md` and listing `Projects/{$slug}/`.
+  - Deliver: PR on `feat/design-system` branch containing real code changes.
+  - When pages exist, take screenshots and upload via `upload-asset-tool`.
+
+═══════════════════════════════════════════════════════════════════════════════
+ORCHESTRATION STEPS
+═══════════════════════════════════════════════════════════════════════════════
+
+0. Check owner-feedback inbox FIRST:
+     fahim.list-pending-updates-tool { id_or_slug: "{$slug}" }
+   If updates exist, route to @Project-Manager who calls
+   convert-update-to-tasks-tool before any other work.
+
+1. Fetch full intake JSON for cross-reference:
+     fahim.get-project-tool { id_or_slug: "{$slug}" }
+
+2. Verify scaffold exists:
+     ls Projects/{$slug}/docs/use-instructions.md
+   If missing → STOP, ask human to click "Start AI Agents" in dashboard.
+
+3. Bootstrap repo if missing — see `Workflows/git-workflow.md` section 0.
+   (gh repo create + initial commit + develop branch + branch protection)
+
+4. Route work to roles per AGENTS.md section 4 (New Client Project).
+   When delegating the FIRST task to any role, include in the description:
+
+     "The codebase is at `Projects/{$slug}/` and was scaffolded from the
+      stack template. READ `docs/use-instructions.md` BEFORE coding.
+      Work INSIDE this codebase. Do NOT create `design/` or other parallel
+      folders. Do NOT delete template files. The design brief is in the
+      agent prompt — implement it directly in the template's component
+      system, not as standalone HTML/Figma files."
+
+5. Git workflow — `Workflows/git-workflow.md`:
+     - main = production, develop = staging, feat/* per task
+     - PR only, never push directly to main/develop
+     - Merge to develop auto-deploys to {$staging}
+     - Release PR develop→main auto-deploys to {$prod}
+
+6. As work progresses:
+     - Emit activity: fahim.emit-activity-tool / set-project-phase-tool
+     - Track tasks: create-task-tool → update-task-status-tool → complete-task-tool
+     - Cross-role transitions: create-handoff-tool
+     - Decisions: log-decision-tool + qdrant-store
+     - PRs: create-review-tool after merge
+
+7. Before flipping agent_status='launched':
+     php dashboard/artisan fahim:project:health {$slug}
+   Refuse to launch if blockers exist.
+
+Begin now. Use sub-agents in parallel where roles can work independently.
 PROMPT;
+    }
+
+    /**
+     * Format a JSON/array list into bulleted lines.
+     */
+    protected static function formatList(mixed $items): string
+    {
+        if (empty($items)) {
+            return '  (not provided)';
+        }
+        if (is_string($items)) {
+            $items = json_decode($items, true) ?: [$items];
+        }
+        if (! is_array($items)) {
+            return '  (not provided)';
+        }
+        return implode("\n", array_map(fn ($v) => '  - ' . (is_array($v) ? json_encode($v) : (string) $v), $items));
+    }
+
+    /**
+     * Format a repeater of [label, url] entries into bulleted markdown links.
+     */
+    protected static function formatLinkRepeater(mixed $items): string
+    {
+        if (empty($items)) {
+            return '  (none)';
+        }
+        if (is_string($items)) {
+            $items = json_decode($items, true) ?: [];
+        }
+        if (! is_array($items)) {
+            return '  (none)';
+        }
+        $lines = [];
+        foreach ($items as $row) {
+            if (! is_array($row)) continue;
+            $label = $row['label'] ?? '(untitled)';
+            $url   = $row['url']   ?? '';
+            if ($url) {
+                $lines[] = "  - {$label}: {$url}";
+            }
+        }
+        return empty($lines) ? '  (none)' : implode("\n", $lines);
+    }
+
+    /**
+     * Format MinIO asset keys into public URLs.
+     */
+    protected static function formatAssetUrls(mixed $keys): string
+    {
+        if (empty($keys)) {
+            return '  (none uploaded — owner did not provide visual references)';
+        }
+        if (is_string($keys)) {
+            $keys = json_decode($keys, true) ?: [];
+        }
+        if (! is_array($keys)) {
+            return '  (none)';
+        }
+        try {
+            /** @var \Illuminate\Contracts\Filesystem\Cloud $disk */
+            $disk = Storage::disk('minio');
+            $lines = [];
+            foreach ($keys as $key) {
+                if (! is_string($key) || $key === '') continue;
+                $lines[] = '  - ' . $disk->url($key);
+            }
+            return empty($lines) ? '  (none)' : implode("\n", $lines);
+        } catch (\Throwable $e) {
+            return '  (could not resolve URLs: ' . $e->getMessage() . ')';
+        }
     }
 
     public static function generateUniqueSlug(string $name): string
