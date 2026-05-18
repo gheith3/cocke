@@ -88,7 +88,8 @@ class TaskObserver
 
     protected function handleStatusChange(Task $task): void
     {
-        $old = $task->getOriginal('status');
+        $oldRaw = $task->getOriginal('status');
+        $old = $oldRaw instanceof TaskStatus ? $oldRaw->value : (string) $oldRaw;
         $new = $task->status?->value;
 
         $type = match ($new) {
