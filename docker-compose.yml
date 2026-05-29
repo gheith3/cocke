@@ -1,63 +1,62 @@
 services:
- 
   # MariaDB Database
   database:
     image: postgres:16
-    container_name: software-house-db
+    container_name: coke-db
     environment:
-      POSTGRES_DB: software_house
-      POSTGRES_USER: software_house_user
-      POSTGRES_PASSWORD: software_house_secret
+      POSTGRES_DB: coke
+      POSTGRES_USER: coke_user
+      POSTGRES_PASSWORD: coke_secret
     ports:
-      - "5811:5432"
+      - "5819:5432"
     volumes:
-      - software_house_postgres_data:/var/lib/postgresql/data
+      - coke_postgres_data:/var/lib/postgresql/data
     networks:
-      - software-house-network
+      - coke-network
 
   # Qdrant Vector Database
   qdrant:
     image: qdrant/qdrant:latest
-    container_name: software-house-qdrant
+    container_name: coke-qdrant
     ports:
-      - "5812:6333"
-      - "5813:6334"
+      - "5820:6333"
+      - "5821:6334"
     volumes:
-      - software_house_qdrant_data:/qdrant/storage
+      - coke_qdrant_data:/qdrant/storage
     networks:
-      - software-house-network
+      - coke-network
 
   # Redis Cache
   redis:
     image: redis:7-alpine
-    container_name: software-house-redis
+    container_name: coke-redis
     ports:
-      - "5814:6379"
+      - "5822:6379"
     volumes:
-      - software_house_redis_data:/data
+      - coke_redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
     networks:
-      - software-house-network
+      - coke-network
 
   # MinIO Object Storage (S3-compatible)
   minio:
     image: minio/minio:latest
-    container_name: software-house-minio
+    container_name: coke-minio
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: fahim_admin
       MINIO_ROOT_PASSWORD: fahim_secret_2024
     ports:
-      - "5815:9000"   # S3 API
-      - "5816:9001"   # Web console
+      - "5823:9000" # S3 API
+      - "5824:9001" # Web console
     volumes:
-      - software_house_minio_data:/data
+      - coke_minio_data:/data
     networks:
-      - software-house-network
+      - coke-network
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 10s
@@ -65,11 +64,11 @@ services:
       retries: 5
 
 volumes:
-  software_house_minio_data:
-  software_house_postgres_data:
-  software_house_redis_data:
-  software_house_qdrant_data:
+  coke_minio_data:
+  coke_postgres_data:
+  coke_redis_data:
+  coke_qdrant_data:
 
 networks:
-  software-house-network:
+  coke-network:
     driver: bridge
