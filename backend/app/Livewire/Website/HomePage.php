@@ -18,13 +18,22 @@ class HomePage extends Component
             ->where('is_active', true)
             ->with('ingredients')
             ->orderBy('name')
+            ->take(4)
             ->get();
 
         $ingredients = Ingredient::query()
             ->where('is_active', true)
             ->orderBy('name')
+            ->take(6)
             ->get();
 
-        return view('livewire.website.home-page', compact('drinks', 'ingredients'));
+        $stats = [
+            ['value' => '130+', 'label' => 'Years of Refreshment'],
+            ['value' => '200+', 'label' => 'Countries Served'],
+            ['value' => '1.9B', 'label' => 'Servings Daily'],
+            ['value' => '500+', 'label' => 'Brands Worldwide'],
+        ];
+
+        return view('livewire.website.home-page', compact('drinks', 'ingredients', 'stats'));
     }
 }
