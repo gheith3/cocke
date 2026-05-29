@@ -1,0 +1,53 @@
+# Multi-stage Dockerfile for Next.js 14 + Prisma + Node 20
+# Fahim AI-Led Software Company — canonical project Dockerfile
+
+# ─── Stage 1: Dependencies ──────────────────────────────────────────
+FROM node:20-alpine AS deps
+WORKDIR /app
+
+# Install build deps for native modules (bcrypt, sharp, etc.)
+RUN apk add --no-cache libc6-compat python3 make g++
+
+COPY package.json package-lock.json* ./
+RUN npm ci --prefer-offline --no-audit --no-fund
+
+# ─── Stage 2: Builder ───────────────────────────────────────────────
+FROM node:20-alpine AS builder
+WORKDIR /app
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+
+# Prisma generate (needs schema)
+RUN npx prisma generate
+
+# IMPORTANT: Your next.config.mjs MUST set `output: 'standalone'`
+# See: https://nextjs.org/docs/pages/api-reference/config/next-config-js/output
+RUN npm run build
+
+# ─── Stage 3: Runner ────────────────────────────────────────────────
+FROM node:20-alpine AS runner
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV PORT=3000
+ENV HOSTNAME=0.0.0.0
+
+RUN addgroup --system --gid 1001 nodejs
+RUN adduser --system --uid 1001 nextjs
+
+# Only copy what the runner needs
+COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
+COPY --from=builder --chown=nextjs:nodejs /app/node_modules/.prisma ./node_modules/.prisma
+
+# If standalone output is not enabled, fall back to normal start
+COPY --from=builder --chown=nextjs:nodejs /app/package.json ./package.json
+
+USER nextjs
+
+EXPOSE 3000
+
+CMD ["node", "server.js"]

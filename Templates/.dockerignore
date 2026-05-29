@@ -1,0 +1,24 @@
+# Docker ignore — Fahim canonical
+.git
+.github
+.vscode
+.idea
+.next
+node_modules
+npm-debug.log
+yarn-error.log
+.env
+.env.local
+.env.*.local
+.DS_Store
+*.log
+coverage
+.nyc_output
+.cache
+.turbo
+*.md
+!README.md
+dist
+build
+out
+tsconfig.tsbuildinfo
