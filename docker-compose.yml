@@ -1,51 +1,62 @@
 services:
- 
   # MariaDB Database
   database:
     image: postgres:16
-    container_name: laravel-api-db
+    container_name: coke-db
     environment:
-      POSTGRES_DB: laravel_api
-      POSTGRES_USER: laravel_api_user
-      POSTGRES_PASSWORD: laravel_api_secret
+      POSTGRES_DB: coke
+      POSTGRES_USER: coke_user
+      POSTGRES_PASSWORD: coke_secret
     ports:
-      - "6811:5432"
+      - "5819:5432"
     volumes:
-      - laravel_api_postgres_data:/var/lib/postgresql/data
+      - coke_postgres_data:/var/lib/postgresql/data
     networks:
-      - laravel-api-network
+      - coke-network
+
+  # Qdrant Vector Database
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: coke-qdrant
+    ports:
+      - "5820:6333"
+      - "5821:6334"
+    volumes:
+      - coke_qdrant_data:/qdrant/storage
+    networks:
+      - coke-network
 
   # Redis Cache
   redis:
     image: redis:7-alpine
-    container_name: laravel-api-redis
+    container_name: coke-redis
     ports:
-      - "6812:6379"
+      - "5822:6379"
     volumes:
-      - laravel_api_redis_data:/data
+      - coke_redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
     networks:
-      - laravel-api-network
+      - coke-network
 
   # MinIO Object Storage (S3-compatible)
   minio:
     image: minio/minio:latest
-    container_name: laravel-api-minio
+    container_name: coke-minio
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: fahim_admin
       MINIO_ROOT_PASSWORD: fahim_secret_2024
     ports:
-      - "6813:9000"   # S3 API
-      - "6814:9001"   # Web console
+      - "5823:9000" # S3 API
+      - "5824:9001" # Web console
     volumes:
-      - laravel_api_minio_data:/data
+      - coke_minio_data:/data
     networks:
-      - laravel-api-network
+      - coke-network
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 10s
@@ -53,10 +64,11 @@ services:
       retries: 5
 
 volumes:
-  laravel_api_minio_data:
-  laravel_api_postgres_data:
-  laravel_api_redis_data:
+  coke_minio_data:
+  coke_postgres_data:
+  coke_redis_data:
+  coke_qdrant_data:
 
 networks:
-  laravel-api-network:
+  coke-network:
     driver: bridge

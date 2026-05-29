@@ -1,22 +1,20 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
-use App\Http\Controllers\Api\CommentController;
-use App\Http\Controllers\Api\PostController;
-use App\Http\Controllers\Api\TagController;
+use App\Http\Controllers\Api\ContactController;
+use App\Http\Controllers\Api\DrinkController;
+use App\Http\Controllers\Api\IngredientController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
 
     // ─── Auth ──────────────────────────────────────────────────────────────
     Route::prefix('auth')->group(function () {
-        // Strict limits to prevent brute-force and registration spam
         Route::middleware('throttle:5,1')->group(function () {
             Route::post('/register', [AuthController::class, 'register']);
             Route::post('/login',    [AuthController::class, 'login']);
         });
 
-        // Refresh uses a DB refresh token — access token may be expired, so no auth:api here
         Route::post('/refresh', [AuthController::class, 'refresh'])
             ->middleware('throttle:10,1');
 
@@ -26,34 +24,17 @@ Route::prefix('v1')->group(function () {
         });
     });
 
-    // ─── Posts (public) ────────────────────────────────────────────────────
-    // GET  /api/v1/posts?search=&tag=&per_page=
-    // GET  /api/v1/posts/{slug}
+    // ─── Drinks (public) ───────────────────────────────────────────────────
     Route::middleware('throttle:60,1')->group(function () {
-        Route::get('/posts',        [PostController::class, 'index']);
-        Route::get('/posts/{slug}', [PostController::class, 'show']);
+        Route::get('/drinks',     [DrinkController::class, 'index']);
+        Route::get('/drinks/{id}', [DrinkController::class, 'show']);
     });
 
-    // ─── Posts (authenticated) ─────────────────────────────────────────────
-    // POST   /api/v1/posts                    multipart/form-data
-    // PUT    /api/v1/posts/{slug}              application/json
-    // POST   /api/v1/posts/{slug}?_method=PUT  multipart/form-data (file upload)
-    // DELETE /api/v1/posts/{slug}
-    Route::middleware(['auth:api', 'throttle:20,1'])->group(function () {
-        Route::post('/posts',          [PostController::class, 'store']);
-        Route::match(['PUT', 'PATCH'], '/posts/{slug}', [PostController::class, 'update']);
-        Route::delete('/posts/{slug}', [PostController::class, 'destroy']);
-    });
-
-    // ─── Comments ──────────────────────────────────────────────────────────
-    Route::get('/posts/{slug}/comments', [CommentController::class, 'index'])
+    // ─── Ingredients (public) ──────────────────────────────────────────────
+    Route::get('/ingredients', [IngredientController::class, 'index'])
         ->middleware('throttle:60,1');
 
-    // Strict limit to prevent comment spam
-    Route::post('/posts/{slug}/comments', [CommentController::class, 'store'])
+    // ─── Contact ───────────────────────────────────────────────────────────
+    Route::post('/contact', [ContactController::class, 'store'])
         ->middleware('throttle:10,1');
-
-    // ─── Tags ──────────────────────────────────────────────────────────────
-    Route::get('/tags', [TagController::class, 'index'])
-        ->middleware('throttle:60,1');
 });

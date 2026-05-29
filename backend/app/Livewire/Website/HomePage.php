@@ -2,26 +2,29 @@
 
 namespace App\Livewire\Website;
 
-use App\Enums\PostStatus;
-use App\Models\Post;
+use App\Models\Drink;
+use App\Models\Ingredient;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts.app')]
-#[Title('Home')]
+#[Title('Coca-Cola - Refresh the World')]
 class HomePage extends Component
 {
     public function render()
     {
-        $posts = Post::query()
-            ->where('status', PostStatus::Published)
+        $drinks = Drink::query()
             ->where('is_active', true)
-            ->with(['creator', 'tags'])
-            ->latest()
-            ->take(6)
+            ->with('ingredients')
+            ->orderBy('name')
             ->get();
 
-        return view('livewire.website.home-page', compact('posts'));
+        $ingredients = Ingredient::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get();
+
+        return view('livewire.website.home-page', compact('drinks', 'ingredients'));
     }
 }

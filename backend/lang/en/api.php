@@ -12,21 +12,24 @@ return [
         'profile_retrieved'    => 'User profile retrieved',
     ],
 
-    'posts' => [
-        'retrieved' => 'Posts retrieved',
-        'show'      => 'Post retrieved',
-        'created'   => 'Post created',
-        'updated'   => 'Post updated',
-        'deleted'   => 'Post deleted',
+    'drinks' => [
+        'retrieved' => 'Drinks retrieved',
+        'show'      => 'Drink retrieved',
+        'created'   => 'Drink created',
+        'updated'   => 'Drink updated',
+        'deleted'   => 'Drink deleted',
     ],
 
-    'tags' => [
-        'retrieved' => 'Tags retrieved',
+    'ingredients' => [
+        'retrieved' => 'Ingredients retrieved',
+        'show'      => 'Ingredient retrieved',
+        'created'   => 'Ingredient created',
+        'updated'   => 'Ingredient updated',
+        'deleted'   => 'Ingredient deleted',
     ],
 
-    'comments' => [
-        'retrieved' => 'Comments retrieved',
-        'submitted' => 'Comment submitted and awaiting moderation',
+    'contact' => [
+        'submitted' => 'Contact form submitted successfully',
     ],
 
     'errors' => [
